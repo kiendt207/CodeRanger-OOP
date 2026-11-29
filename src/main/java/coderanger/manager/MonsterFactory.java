@@ -159,6 +159,35 @@ public class MonsterFactory {
         return bestPoint;
     }
 
+    private double selectSpawnCenterX() {
+        if (!hasLastSpawnX) {
+            double cx = MIN_SPAWN_X + random.nextDouble() * (MAX_SPAWN_X - MIN_SPAWN_X);
+            lastSpawnX = cx;
+            hasLastSpawnX = true;
+            return cx;
+        }
+
+        for (int attempt = 0; attempt < 12; attempt++) {
+            double candidate = MIN_SPAWN_X + random.nextDouble() * (MAX_SPAWN_X - MIN_SPAWN_X);
+            if (Math.abs(candidate - lastSpawnX) >= MIN_SPAWN_SEPARATION) {
+                lastSpawnX = candidate;
+                return candidate;
+            }
+        }
+
+        double bestPoint = FALLBACK_POINTS[0];
+        double bestDist = Math.abs(bestPoint - lastSpawnX);
+        for (int i = 1; i < FALLBACK_POINTS.length; i++) {
+            double dist = Math.abs(FALLBACK_POINTS[i] - lastSpawnX);
+            if (dist > bestDist) {
+                bestDist = dist;
+                bestPoint = FALLBACK_POINTS[i];
+            }
+        }
+        lastSpawnX = bestPoint;
+        return bestPoint;
+    }
+
     public void reset() {
         sequence = 0;
         hasLastSpawnX = false;
