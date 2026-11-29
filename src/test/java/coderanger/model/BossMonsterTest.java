@@ -2,402 +2,119 @@ package coderanger.model;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import coderanger.util.GameConstants;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
-import java.util.ArrayList;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class BossMonsterTest {
 
-    private List<List<String>> createWords() {
-        return new ArrayList<>(List.of(
-                new ArrayList<>(List.of("apple", "brain", "cloud")),
-                new ArrayList<>(List.of("monster", "keyboard", "program")),
-                new ArrayList<>(List.of("adventure", "technology", "controller"))
-        ));
-    }
-
     private BossMonster createBoss() {
-        return new BossMonster(createWords(), 0, 1);
-    }
-
-    private void typeCurrentWord(BossMonster boss) {
-        for (char c : boss.getCurrentWord().toCharArray()) {
-            assertTrue(boss.checkNextChar(c));
-        }
-    }
-
-    private void completeCurrentWord(BossMonster boss) {
-        typeCurrentWord(boss);
-        boss.completeWord();
+        return new BossMonster(
+                BossMonster.DEFAULT_MAX_HP,
+                new double[] {2.10, 1.85, 1.60, 1.38},
+                GameConstants.BOSS_NAME,
+                0.0,
+                1L
+        );
     }
 
     @Test
-    void constructorShouldInitializeCenteredPositionAndValues() {
+    void constructorInitializesHappyMoodAndThirtyMinionScaleHp() {
         BossMonster boss = createBoss();
 
-        assertEquals(195.0, boss.getX());
-        assertEquals(160.0, boss.getY());
         assertEquals(270.0, boss.getCenterX());
-        assertEquals(205.0, boss.getCenterY());
-        assertEquals(150, boss.getWidth());
-        assertEquals(90, boss.getHeight());
+        assertEquals(220.0, boss.getCenterY());
+        assertEquals(174, boss.getWidth());
+        assertEquals(156, boss.getHeight());
 
-        assertEquals("apple", boss.getCurrentWord());
-        assertEquals("apple", boss.getFullWord());
-        assertEquals("apple", boss.getRemainingWord());
-
-        assertEquals(9, boss.getHp());
-        assertEquals(1, boss.getPhase());
-        assertEquals(11.0, boss.getCountdown());
-
+        assertEquals(GameConstants.BOSS_NAME, boss.getBossName());
+        assertEquals(230, boss.getHp());
+        assertEquals(230, boss.getMaxHp());
+        assertEquals(100, boss.getHpPercentage());
+        assertEquals(BossMonster.Mood.HAPPY, boss.getMood());
         assertTrue(boss.isAlive());
-        assertFalse(boss.isCompleted());
+        assertTrue(boss.isBoss());
     }
 
     @Test
-    void constructorShouldRejectNullWordLists() {
-        assertThrows(NullPointerException.class,
-                () -> new BossMonster(null, 0, 1));
-    }
+    void bossTransitionsFromHappyToNeutralOnFirstHitThenAngryAndBerserk() {
+        BossMonster boss = new BossMonster(
+                200,
+                new double[] {2.2, 1.9, 1.6, 1.3},
+                GameConstants.BOSS_NAME,
+                0.0,
+                1L
+        );
+        assertEquals(BossMonster.Mood.HAPPY, boss.getMood());
+        double happySpeedMult = boss.getMinionSpeedMultiplier();
 
-    @Test
-    void constructorShouldRejectWrongNumberOfPhases() {
-        List<List<String>> words = new ArrayList<>();
-        words.add(List.of("apple", "brain", "cloud"));
+        // Ngay khi trúng phát bắn đầu tiên (mất 8 máu -> 192/200 = 96%) -> chuyển sang NEUTRAL!
+        assertFalse(boss.takeMinionDamage(8));
+        assertEquals(BossMonster.Mood.NEUTRAL, boss.getMood());
+        assertEquals(96, boss.getHpPercentage());
+        assertTrue(boss.getMinionSpeedMultiplier() > happySpeedMult);
 
-        assertThrows(IllegalArgumentException.class,
-                () -> new BossMonster(words, 0, 1));
-    }
+        // Giảm xuống <= 55% (còn 105/200 = 52.5%) -> chuyển sang TỨC GIẬN (ANGRY)!
+        double neutralSpeedMult = boss.getMinionSpeedMultiplier();
+        assertFalse(boss.takeMinionDamage(87));
+        assertEquals(BossMonster.Mood.ANGRY, boss.getMood());
+        assertEquals(53, boss.getHpPercentage());
+        assertTrue(boss.getMinionSpeedMultiplier() > neutralSpeedMult);
 
-    @Test
-    void constructorShouldRejectPhaseWithWrongNumberOfWords() {
-        List<List<String>> words = createWords();
-        words.set(0, List.of("apple", "brain"));
+        // Giảm xuống <= 25% (còn 45/200 = 22.5%) -> chuyển sang NỔI ĐIÊN (BERSERK)!
+        double angrySpeedMult = boss.getMinionSpeedMultiplier();
+        assertFalse(boss.takeMinionDamage(60));
+        assertEquals(BossMonster.Mood.BERSERK, boss.getMood());
+        assertEquals(23, boss.getHpPercentage());
+        assertTrue(boss.getMinionSpeedMultiplier() > angrySpeedMult);
 
-        assertThrows(IllegalArgumentException.class,
-                () -> new BossMonster(words, 0, 1));
-    }
+        // Kể cả khi Boss hồi máu trên mức Khó, sắc thái giận dữ vẫn không giảm lùi
+        assertEquals(10, boss.healFromEscapedMinion(10));
+        assertEquals(55, boss.getHp());
+        assertEquals(BossMonster.Mood.BERSERK, boss.getMood());
 
-    @Test
-    void constructorShouldRejectNullPhase() {
-        List<List<String>> words = createWords();
-        words.set(1, null);
-
-        assertThrows(IllegalArgumentException.class,
-                () -> new BossMonster(words, 0, 1));
-    }
-
-    @Test
-    void constructorShouldRejectWordTooShortForPhaseOne() {
-        List<List<String>> words = createWords();
-        words.set(0, List.of("abcd", "brain", "cloud"));
-
-        assertThrows(IllegalArgumentException.class,
-                () -> new BossMonster(words, 0, 1));
-    }
-
-    @Test
-    void constructorShouldRejectWordTooLongForPhaseOne() {
-        List<List<String>> words = createWords();
-        words.set(0, List.of("abcdefg", "brain", "cloud"));
-
-        assertThrows(IllegalArgumentException.class,
-                () -> new BossMonster(words, 0, 1));
-    }
-
-    @Test
-    void constructorShouldRejectWordTooShortForPhaseTwo() {
-        List<List<String>> words = createWords();
-        words.set(1, new ArrayList<>(List.of("monstr", "keyboard", "program")));
-
-        assertThrows(IllegalArgumentException.class,
-                () -> new BossMonster(words, 0, 1));
-    }
-
-    @Test
-    void constructorShouldRejectWordTooShortForPhaseThree() {
-        List<List<String>> words = createWords();
-        words.set(2, List.of("adventure", "technology", "control"));
-
-        assertThrows(IllegalArgumentException.class,
-                () -> new BossMonster(words, 0, 1));
-    }
-
-    @Test
-    void checkNextCharShouldAcceptCorrectCharacter() {
-        BossMonster boss = createBoss();
-
-        assertTrue(boss.checkNextChar('a'));
-        assertEquals(1, boss.getCurrentWordIndex());
-        assertEquals(1, boss.getTypedCharacters());
-        assertEquals("pple", boss.getRemainingWord());
-    }
-
-    @Test
-    void checkNextCharShouldRejectWrongCharacter() {
-        BossMonster boss = createBoss();
-
-        assertFalse(boss.checkNextChar('x'));
-        assertEquals(0, boss.getCurrentWordIndex());
-        assertEquals("apple", boss.getRemainingWord());
-    }
-
-    @Test
-    void checkNextCharShouldNotAdvanceAfterWrongInput() {
-        BossMonster boss = createBoss();
-
-        boss.checkNextChar('a');
-        assertFalse(boss.checkNextChar('x'));
-
-        assertEquals(1, boss.getCurrentWordIndex());
-        assertEquals("pple", boss.getRemainingWord());
-    }
-
-    @Test
-    void checkNextCharShouldMarkWordCompleted() {
-        BossMonster boss = createBoss();
-
-        typeCurrentWord(boss);
-
-        assertTrue(boss.isCompleted());
-        assertEquals("", boss.getRemainingWord());
-    }
-
-    @Test
-    void checkNextCharShouldRejectInputAfterWordCompleted() {
-        BossMonster boss = createBoss();
-
-        typeCurrentWord(boss);
-
-        assertFalse(boss.checkNextChar('a'));
-    }
-
-    @Test
-    void completeWordShouldReturnFalseIfWordNotCompleted() {
-        BossMonster boss = createBoss();
-
-        assertFalse(boss.completeWord());
-        assertEquals(9, boss.getHp());
-        assertEquals(1, boss.getPhase());
-    }
-
-    @Test
-    void completeWordShouldDecreaseHp() {
-        BossMonster boss = createBoss();
-
-        completeCurrentWord(boss);
-
-        assertEquals(8, boss.getHp());
-        assertTrue(boss.isAlive());
-    }
-
-    @Test
-    void completeWordShouldResetTypingProgress() {
-        BossMonster boss = createBoss();
-
-        completeCurrentWord(boss);
-
-        assertEquals(0, boss.getCurrentWordIndex());
-        assertFalse(boss.isCompleted());
-    }
-
-    @Test
-    void completeWordShouldAdvancePhaseAfterThreeWords() {
-        BossMonster boss = createBoss();
-
-        completeCurrentWord(boss);
-        completeCurrentWord(boss);
-        completeCurrentWord(boss);
-
-        assertEquals(2, boss.getPhase());
-        assertEquals(6, boss.getHp());
-        assertEquals(13.0, boss.getCountdown());
-    }
-
-    @Test
-    void bossShouldDieAfterNineCompletedWords() {
-        BossMonster boss = createBoss();
-
-        for (int i = 0; i < 9; i++) {
-            completeCurrentWord(boss);
-        }
-
+        // Hạ gục hoàn toàn Boss
+        assertTrue(boss.takeMinionDamage(55));
         assertEquals(0, boss.getHp());
+        assertEquals(0, boss.getHpPercentage());
         assertFalse(boss.isAlive());
     }
 
     @Test
-    void completeWordShouldReturnTrueWhenBossDies() {
-        BossMonster boss = createBoss();
-
-        boolean result = false;
-        for (int i = 0; i < 9; i++) {
-            typeCurrentWord(boss);
-            result = boss.completeWord();
+    void bossRequiresApproximatelyThirtyAverageMinionsToDefeat() {
+        BossMonster boss = createBoss(); // 230 HP
+        int kills = 0;
+        while (boss.isAlive()) {
+            kills++;
+            // Trung bình từ của đệ dài ~7-8 ký tự
+            int wordLen = (kills % 2 == 0) ? 8 : 7;
+            boss.takeMinionDamage(wordLen);
         }
-
-        assertTrue(result);
+        assertTrue(kills >= 28 && kills <= 33, "Expected ~30 minions to defeat Boss, got " + kills);
     }
 
     @Test
-    void countdownShouldDecreaseWithUpdate() {
+    void minionSpeedMultiplierAlsoIncreasesOverElapsedBattleTime() {
         BossMonster boss = createBoss();
-
-        boss.update(2.0);
-
-        assertEquals(9.0, boss.getCountdown());
-    }
-
-    @Test
-    void countdownShouldNotBecomeNegative() {
-        BossMonster boss = createBoss();
-
+        double t0 = boss.getMinionSpeedMultiplier();
         boss.update(20.0);
-
-        assertEquals(11.0, boss.getCountdown());
+        double t20 = boss.getMinionSpeedMultiplier();
+        assertTrue(t20 > t0, "Expected minion speed multiplier to ramp up with Boss battle time");
     }
 
     @Test
-    void timeoutShouldTriggerSkill() {
-        BossMonster boss = createBoss();
-
-        boss.update(11.0);
-
-        assertTrue(boss.consumeSkillPending());
-    }
-
-    @Test
-    void skillPendingShouldBeConsumedOnlyOnce() {
-        BossMonster boss = createBoss();
-
-        boss.update(11.0);
-
-        assertTrue(boss.consumeSkillPending());
-        assertFalse(boss.consumeSkillPending());
-    }
-
-    @Test
-    void timeoutShouldResetTypingProgress() {
-        BossMonster boss = createBoss();
-
-        boss.checkNextChar(boss.getCurrentWord().charAt(0));
-        boss.update(11.0);
-
-        assertEquals(0, boss.getCurrentWordIndex());
-    }
-
-    @Test
-    void timeoutShouldKeepHpUnchanged() {
-        BossMonster boss = createBoss();
-
-        boss.update(11.0);
-
-        assertEquals(9, boss.getHp());
-    }
-
-    @Test
-    void timeoutShouldKeepPhaseUnchanged() {
-        BossMonster boss = createBoss();
-
-        boss.update(11.0);
-
-        assertEquals(1, boss.getPhase());
-    }
-
-    @Test
-    void phaseOneShouldNotSummonMinions() {
-        BossMonster boss = createBoss();
-
-        boss.update(11.0);
-
-        assertFalse(boss.summonMinions());
-    }
-
-    @Test
-    void phaseTwoShouldSummonMinionAfterSevenSeconds() {
-        BossMonster boss = createBoss();
-
-        completeCurrentWord(boss);
-        completeCurrentWord(boss);
-        completeCurrentWord(boss);
-
-        boss.update(7.0);
-
-        assertTrue(boss.summonMinions());
-    }
-
-    @Test
-    void summonRequestShouldBeConsumed() {
-        BossMonster boss = createBoss();
-
-        completeCurrentWord(boss);
-        completeCurrentWord(boss);
-        completeCurrentWord(boss);
-
-        boss.update(7.0);
-
-        assertTrue(boss.summonMinions());
-        assertFalse(boss.summonMinions());
-    }
-
-    @Test
-    void onDeathShouldMarkBossDead() {
-        BossMonster boss = createBoss();
-
-        boss.onDeath();
-
-        assertFalse(boss.isAlive());
-    }
-
-    @Test
-    void updateShouldNotChangeDeadBoss() {
-        BossMonster boss = createBoss();
-
-        boss.onDeath();
-        boss.update(5.0);
-
-        assertEquals(9, boss.getHp());
-        assertEquals(1, boss.getPhase());
-    }
-
-    @Test
-    void boundsShouldMatchCenteredBossDimensions() {
-        BossMonster boss = createBoss();
-
-        assertEquals(195.0, boss.getBounds().getX());
-        assertEquals(160.0, boss.getBounds().getY());
-        assertEquals(150.0, boss.getBounds().getWidth());
-        assertEquals(90.0, boss.getBounds().getHeight());
-        assertEquals(270.0, boss.getBounds().getCenterX());
-        assertEquals(205.0, boss.getBounds().getCenterY());
-    }
-
-    @Test
-    void renderShouldNotThrowException() {
-        BossMonster boss = createBoss();
-        boss.checkNextChar('a');
-
+    void renderShouldNotThrowAcrossAllMoods() {
+        BossMonster boss = new BossMonster(100, new double[] {2.0, 1.8, 1.5, 1.2}, "Boss", 0, 1);
         BufferedImage image = new BufferedImage(600, 900, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = image.createGraphics();
-
         try {
             assertDoesNotThrow(() -> boss.render(g));
-        } finally {
-            g.dispose();
-        }
-    }
-
-    @Test
-    void renderShouldNotThrowWhenBossIsDead() {
-        BossMonster boss = createBoss();
-        boss.onDeath();
-
-        BufferedImage image = new BufferedImage(600, 900, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = image.createGraphics();
-
-        try {
+            boss.takeMinionDamage(10); // NEUTRAL
+            assertDoesNotThrow(() -> boss.render(g));
+            boss.takeMinionDamage(40); // ANGRY
+            assertDoesNotThrow(() -> boss.render(g));
+            boss.takeMinionDamage(30); // BERSERK
             assertDoesNotThrow(() -> boss.render(g));
         } finally {
             g.dispose();

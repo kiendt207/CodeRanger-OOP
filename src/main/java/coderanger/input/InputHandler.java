@@ -33,6 +33,14 @@ public class InputHandler extends KeyAdapter {
         }
         if (keyCode == KeyEvent.VK_ESCAPE) {
             manager.togglePause();
+        } else if (keyCode == KeyEvent.VK_1
+                || keyCode == KeyEvent.VK_F1
+                || keyCode == KeyEvent.VK_ENTER) {
+            manager.activateShockwave();
+        } else if (keyCode == KeyEvent.VK_2
+                || keyCode == KeyEvent.VK_F2
+                || keyCode == KeyEvent.VK_SPACE) {
+            manager.activateShield();
         }
     }
 

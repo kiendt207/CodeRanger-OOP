@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import coderanger.model.BossMonster;
 import coderanger.model.Monster;
 import coderanger.model.NormalMonster;
+import coderanger.util.GameConstants;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -17,18 +18,20 @@ import org.junit.jupiter.api.io.TempDir;
 
 class GameLifecycleTest {
     @Test
-    void ninthBossWordFreezesClockThenSavesWinExactlyOnce() {
+    void bossDefeatViaMinionDamageFreezesClockThenSavesWinExactlyOnce() {
         CountingHistoryStore history = new CountingHistoryStore();
         GameManager manager = new GameManager(history, noSpawnFactory());
-        manager.start("Tester");
-        BossMonster boss = createBoss();
-        manager.addMonster(boss);
-        manager.addMonster(new NormalMonster(252, 100, "minion", 0, 2, 0, true));
+        manager.start("Tester", Difficulty.Mode.MEDIUM);
 
-        for (int i = 0; i < 9; i++) {
-            for (char c : boss.getCurrentWord().toCharArray()) {
-                manager.handleCharacter(c);
-            }
+        BossMonster boss = new BossMonster(10, new double[] {3.0, 2.5, 2.0}, GameConstants.BOSS_NAME, 0, 1);
+        manager.addMonster(boss);
+        NormalMonster killerMinion = new NormalMonster(200, 300, "polymorphs", 0, 2, 0, true); // 10 chars
+        NormalMonster leftoverMinion = new NormalMonster(340, 350, "extra", 0, 3, 0, true);
+        manager.addMonster(killerMinion);
+        manager.addMonster(leftoverMinion);
+
+        for (char c : "polymorphs".toCharArray()) {
+            manager.handleCharacter(c);
         }
 
         assertEquals(GameManager.GameState.VICTORY_ANIMATION, manager.getState());
@@ -46,11 +49,26 @@ class GameLifecycleTest {
     }
 
     @Test
+    void abandonToMenuFromPauseResetsStateWithoutSavingHistory() {
+        CountingHistoryStore history = new CountingHistoryStore();
+        GameManager manager = new GameManager(history, noSpawnFactory());
+        manager.start("Tester", Difficulty.Mode.MEDIUM);
+        manager.addMonster(new NormalMonster(200, 200, "code", 0, 1, 0, false));
+        manager.togglePause();
+        assertEquals(GameManager.GameState.PAUSED, manager.getState());
+
+        manager.abandonToMenu();
+        assertEquals(GameManager.GameState.MENU, manager.getState());
+        assertEquals(0, manager.getMonsters().size());
+        assertEquals(0, history.saveCount);
+    }
+
+    @Test
     void lossSavesOnceAndRestartResetsPlayerEntitiesAndStats() {
         CountingHistoryStore history = new CountingHistoryStore();
         GameManager manager = new GameManager(history, noSpawnFactory());
-        manager.start("Tester");
-        manager.getPlayer().takeDamage(5);
+        manager.start("Tester", Difficulty.Mode.MEDIUM);
+        manager.getPlayer().takeDamage(4); // HP còn 1
         manager.addMonster(new NormalMonster(252, 760, "danger", 0, 1, 0, false));
 
         manager.update(0.0);
@@ -58,9 +76,10 @@ class GameLifecycleTest {
 
         assertEquals(GameManager.GameState.LOSS, manager.getState());
         assertEquals(1, history.saveCount);
-        manager.start("Replay");
+        manager.start("Replay", Difficulty.Mode.MEDIUM);
         assertEquals(5, manager.getPlayer().getHp());
         assertEquals(1, manager.getPlayer().getShieldLayers());
+        assertEquals(2, manager.getShockwaveUsesRemaining());
         assertEquals(0, manager.getStats().getScore());
         assertEquals(0, manager.getMonsters().size());
         assertEquals(0, manager.getEffects().size());
@@ -71,8 +90,8 @@ class GameLifecycleTest {
     @Test
     void simultaneousCrossingsUseSpawnOrderAndStopImmediatelyOnDeath() {
         GameManager manager = new GameManager(new CountingHistoryStore(), noSpawnFactory());
-        manager.start("Tester");
-        manager.getPlayer().takeDamage(5);
+        manager.start("Tester", Difficulty.Mode.MEDIUM);
+        manager.getPlayer().takeDamage(4); // HP còn 1
         NormalMonster first = new NormalMonster(252, 760, "first", 0, 1, 0, false);
         NormalMonster second = new NormalMonster(252, 760, "second", 0, 2, 0, false);
         manager.addMonster(second);
@@ -155,13 +174,6 @@ class GameLifecycleTest {
                 return null;
             }
         };
-    }
-
-    private static BossMonster createBoss() {
-        return new BossMonster(java.util.List.of(
-                java.util.List.of("aster", "comet", "planet"),
-                java.util.List.of("voyager", "nebulae", "orbitals"),
-                java.util.List.of("supernova", "blackholes", "starcluster")), 0, 1);
     }
 
     private static final class CountingHistoryStore extends HistoryStore {

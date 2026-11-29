@@ -15,6 +15,7 @@ public class TargetManager {
 
         lockedTarget = monsters.stream()
                 .filter(Monster::isAlive)
+                .filter(monster -> !monster.isBoss())
                 .filter(monster -> !monster.isCompleted())
                 .filter(monster -> !monster.getRemainingWord().isEmpty())
                 .filter(monster -> monster.getRemainingWord().charAt(0) == character)

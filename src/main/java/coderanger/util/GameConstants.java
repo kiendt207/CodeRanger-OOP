@@ -13,7 +13,14 @@ public final class GameConstants {
     public static final double BOSS_START = WAVE_DURATION * NORMAL_WAVES; // 245.0s (Kì 8)
 
     public static final int BOSS_CENTER_X = 270;
-    public static final int BOSS_CENTER_Y = 205;
+    public static final int BOSS_CENTER_Y = 220;
+
+    // Tùy chỉnh tên hiển thị của Boss tại dòng dưới đây:
+    public static final String BOSS_NAME = "BOSS SOICT THT";
+
+    // Giới hạn kỹ năng chủ động trong mỗi lượt chơi
+    public static final int MAX_SHOCKWAVE_USES = 2;
+    public static final double ACTIVE_SHIELD_DURATION = 4.0;
 
     private GameConstants() {}
 }

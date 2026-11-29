@@ -25,16 +25,44 @@ class CoreManagerTest {
     }
 
     @Test
+    void threeDifficultyModesScaleMonsterCountsSpeedsAndOverdriveAppropriately() {
+        Difficulty easy = new Difficulty(Difficulty.Mode.EASY);
+        Difficulty medium = new Difficulty(Difficulty.Mode.MEDIUM);
+        Difficulty hard = new Difficulty(Difficulty.Mode.HARD);
+
+        // Tại Kì 6 (now = 175.0s, tier = 5): Dễ < Trung bình < Khó
+        double wave6Time = 175.0;
+        assertTrue(easy.maxNormals(wave6Time) < medium.maxNormals(wave6Time));
+        assertTrue(medium.maxNormals(wave6Time) < hard.maxNormals(wave6Time));
+        assertEquals(4, easy.maxNormals(wave6Time));
+        assertEquals(6, medium.maxNormals(wave6Time));
+        assertEquals(11, hard.maxNormals(wave6Time));
+
+        assertTrue(easy.normalInterval(wave6Time) > medium.normalInterval(wave6Time));
+        assertTrue(medium.normalInterval(wave6Time) > hard.normalInterval(wave6Time));
+
+        // Mức Dễ không phạt tăng tốc/số lượng quái khi đạt chuỗi Combo cao
+        assertEquals(easy.normalInterval(10.0), easy.effectiveNormalInterval(10.0, 35));
+        assertEquals(easy.maxNormals(10.0), easy.effectiveMaxNormals(10.0, 35));
+        assertEquals(2, easy.initialShieldCharges());
+        assertEquals(1, medium.initialShieldCharges());
+
+        assertTrue(easy.bossMaxHp() < medium.bossMaxHp());
+        assertTrue(medium.bossMaxHp() < hard.bossMaxHp());
+    }
+
+    @Test
     void bonusBuffAddsShieldBeforeHealingAndHealingCanRestoreMultipleHp() {
         Player player = new Player();
-        player.takeDamage(5);
+        player.activateShield(); // Dùng hết 1 khiên dự trữ
+        player.update(4.0);
+        player.takeDamage(4);    // HP còn 1, khiên dự trữ = 0
         BuffManager buffs = new BuffManager();
 
         buffs.applyBonus(player);
         assertEquals(1, player.getShieldLayers());
         assertEquals(1, player.getHp());
 
-        player.addShield();
         player.addShield();
         player.addShield();
         buffs.applyBonus(player);
@@ -47,7 +75,7 @@ class CoreManagerTest {
     @Test
     void waveSpawnerClampsBacklogAndSpawnsAtMostOneNormalPerUpdate() {
         CountingFactory factory = new CountingFactory();
-        WaveManager waves = new WaveManager(new Difficulty(), factory);
+        WaveManager waves = new WaveManager(new Difficulty(Difficulty.Mode.HARD), factory);
 
         waves.update(2.4, 2.4, List.of());
         assertEquals(1, factory.normalCount);
@@ -64,8 +92,8 @@ class CoreManagerTest {
     }
 
     @Test
-    void streakEscalationIncreasesSpawnRateMaxCapAndMonsterSpeed() {
-        Difficulty difficulty = new Difficulty();
+    void streakEscalationIncreasesSpawnRateMaxCapAndMonsterSpeedInHardMode() {
+        Difficulty difficulty = new Difficulty(Difficulty.Mode.HARD);
         assertTrue(difficulty.effectiveNormalInterval(10.0, 25) < difficulty.normalInterval(10.0));
         assertTrue(difficulty.effectiveMaxNormals(10.0, 25) > difficulty.maxNormals(10.0));
         assertTrue(difficulty.effectiveNormalSpeed(10.0, 25) > difficulty.normalSpeed(10.0));
@@ -84,11 +112,16 @@ class CoreManagerTest {
     }
 
     @Test
-    void bossFactoryUsesWordsThatMatchEachPhaseLength() {
-        Monster boss = new MonsterFactory(2026L).createBoss(GameConstants.BOSS_START);
+    void bossFactoryCreatesNamedBossAndDifficultPhaseMinions() {
+        MonsterFactory factory = new MonsterFactory(2026L);
+        var boss = factory.createBoss(GameConstants.BOSS_START);
         assertTrue(boss.isBoss());
-        assertTrue(boss.getRemainingWord().length() >= 5);
-        assertTrue(boss.getRemainingWord().length() <= 6);
+        assertEquals(GameConstants.BOSS_NAME, boss.getBossName());
+        assertEquals(100, boss.getHpPercentage());
+
+        Monster p3Minion = factory.createBossMinion(3, GameConstants.BOSS_START + 1.0);
+        assertTrue(p3Minion.isMinion());
+        assertTrue(p3Minion.getFullWord().length() >= 8);
     }
 
     @Test

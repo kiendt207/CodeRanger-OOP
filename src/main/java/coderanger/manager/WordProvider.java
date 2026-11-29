@@ -99,6 +99,11 @@ public class WordProvider {
         return getNextWord("bonus");
     }
 
+    public String nextBossMinion(int phase) {
+        int clampedPhase = Math.max(1, Math.min(3, phase));
+        return getNextWord("boss" + clampedPhase);
+    }
+
     public List<String> phaseWords(int phase) {
         if (phase < 1 || phase > 3) {
             throw new IllegalArgumentException("Boss phase must be between 1 and 3");
