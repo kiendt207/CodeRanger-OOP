@@ -329,7 +329,7 @@ public class ResultsScreen extends JPanel {
                 {"Combo cao nhất:", String.valueOf(currentRecord.peakStreak())},
                 {"Phím Đúng / Sai:", currentRecord.correct() + " / " + currentRecord.wrong()},
                 {"Trà đá Bonus:", String.valueOf(currentRecord.bonus())},
-                {"Từ Boss Đồ Án:", currentRecord.bossWords() + " / 9"}
+                {"Đệ Boss đã hạ:", String.valueOf(currentRecord.bossWords())}
             };
 
             int colW = (cardW - 64) / 2;

@@ -2,6 +2,7 @@ package coderanger.view;
 
 import coderanger.audio.SoundEffect;
 import coderanger.audio.SoundEngine;
+import coderanger.manager.Difficulty;
 import coderanger.resource.ResourceManager;
 import coderanger.util.GameConstants;
 import coderanger.view.pixel.PixelButton;
@@ -16,6 +17,7 @@ import java.awt.Graphics2D;
 import java.awt.Window;
 import java.awt.event.HierarchyEvent;
 import java.awt.image.BufferedImage;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -32,8 +34,11 @@ import javax.swing.text.DocumentFilter;
 import javax.swing.text.PlainDocument;
 
 /**
- * Pixel-Art HUST x Sanbaka MenuScreen inspired by docs/sanbaka_demo.jpeg.
- * Preserves public getPlayerName() and 1-16 character alphanumeric+space filter.
+ * Pixel-Art HUST x Sanbaka Main Menu featuring:
+ * - Storyline ("Cốt truyện Hành trình 8 Kì Bách Khoa" with "Boss SOICT")
+ * - 3 Difficulty Modes selector (Dễ / Trung bình / Khó) without extra mode descriptions
+ * - Student Name input (1-16 chars)
+ * - Start, GuideScreen button ("HƯỚNG DẪN & KỸ NĂNG"), Leaderboard ("BẢNG VÀNG ĐRL"), Sound, Quit
  */
 @SuppressWarnings("serial")
 public class MenuScreen extends JPanel {
@@ -43,12 +48,15 @@ public class MenuScreen extends JPanel {
     private final SoundEngine soundEngine;
     private final JTextField nameField;
     private final JButton[] buttons; // [0]=Start, [1]=Leaderboard, [2]=Quit
+    private final JButton guideBtn;
+    private final PixelButton[] difficultyButtons;
     private final JButton soundToggleBtn;
     private final Timer idleTimer;
+    private Difficulty.Mode selectedDifficulty = Difficulty.Mode.MEDIUM;
     private int animFrame;
 
     public MenuScreen(Consumer<String> onStart, Runnable onLeaderboard) {
-        this(onStart, onLeaderboard, new ResourceManager(), new SoundEngine(true));
+        this((name, mode) -> onStart.accept(name), onLeaderboard, () -> { }, new ResourceManager(), new SoundEngine(true));
     }
 
     public MenuScreen(
@@ -56,34 +64,83 @@ public class MenuScreen extends JPanel {
             Runnable onLeaderboard,
             ResourceManager resources,
             SoundEngine soundEngine) {
+        this((name, mode) -> onStart.accept(name), onLeaderboard, () -> { }, resources, soundEngine);
+    }
+
+    public MenuScreen(
+            BiConsumer<String, Difficulty.Mode> onStartWithDifficulty,
+            Runnable onLeaderboard,
+            ResourceManager resources,
+            SoundEngine soundEngine) {
+        this(onStartWithDifficulty, onLeaderboard, () -> { }, resources, soundEngine);
+    }
+
+    public MenuScreen(
+            BiConsumer<String, Difficulty.Mode> onStartWithDifficulty,
+            Runnable onLeaderboard,
+            Runnable onGuide,
+            ResourceManager resources,
+            SoundEngine soundEngine) {
         this.resources = resources != null ? resources : new ResourceManager();
         this.soundEngine = soundEngine;
 
-        Font btnFont = this.resources.getPixelFont(15f);
+        Font btnFont = this.resources.getPixelFont(14f);
         nameField = new JTextField(16);
+
         buttons = new JButton[] {
-            new PixelButton("VÀO PHÒNG THI (START)", btnFont, true),
+            new PixelButton("VÀO PHÒNG THI (START)", this.resources.getPixelFont(15f), true),
             new PixelButton("BẢNG VÀNG ĐRL", btnFont, false),
-            new PixelButton("NGHỈ HỌC (QUIT)", btnFont, false)
+            new PixelButton("NGHỈ HỌC (QUIT)", this.resources.getPixelFont(12f), false)
         };
-        soundToggleBtn = new PixelButton(soundButtonLabel(), this.resources.getPixelFont(12f), false);
-        soundToggleBtn.setPreferredSize(new Dimension(210, 34));
-        soundToggleBtn.setMaximumSize(new Dimension(220, 34));
-        soundToggleBtn.setAlignmentX(Component.CENTER_ALIGNMENT);
+        guideBtn = new PixelButton("HƯỚNG DẪN & KỸ NĂNG", btnFont, false);
+
+        buttons[0].setPreferredSize(new Dimension(310, 46));
+        buttons[0].setMaximumSize(new Dimension(320, 46));
+        guideBtn.setPreferredSize(new Dimension(310, 42));
+        guideBtn.setMaximumSize(new Dimension(320, 42));
+        buttons[1].setPreferredSize(new Dimension(310, 42));
+        buttons[1].setMaximumSize(new Dimension(320, 42));
+        buttons[2].setPreferredSize(new Dimension(148, 36));
+        buttons[2].setMaximumSize(new Dimension(152, 36));
+
+        Font diffFont = this.resources.getPixelFont(13f);
+        Difficulty.Mode[] modes = Difficulty.Mode.values();
+        difficultyButtons = new PixelButton[modes.length];
+        for (int i = 0; i < modes.length; i++) {
+            Difficulty.Mode m = modes[i];
+            PixelButton db = new PixelButton(m.getDisplayName(), diffFont, m == selectedDifficulty);
+            int w = m == Difficulty.Mode.MEDIUM ? 142 : 96;
+            db.setPreferredSize(new Dimension(w, 38));
+            db.setMaximumSize(new Dimension(w, 38));
+            db.addActionListener(e -> {
+                playClick();
+                setSelectedDifficulty(m);
+            });
+            difficultyButtons[i] = db;
+        }
+
+        soundToggleBtn = new PixelButton(soundButtonLabel(), this.resources.getPixelFont(11f), false);
+        soundToggleBtn.setPreferredSize(new Dimension(154, 36));
+        soundToggleBtn.setMaximumSize(new Dimension(158, 36));
 
         setupNameField();
-        for (JButton b : buttons) {
-            b.setAlignmentX(Component.CENTER_ALIGNMENT);
-        }
+        buttons[0].setAlignmentX(Component.CENTER_ALIGNMENT);
+        guideBtn.setAlignmentX(Component.CENTER_ALIGNMENT);
+        buttons[1].setAlignmentX(Component.CENTER_ALIGNMENT);
         setupLayout();
 
-        buttons[0].addActionListener(e -> {
+        Runnable triggerStart = () -> {
             playClick();
-            onStart.accept(getPlayerName());
-        });
-        nameField.addActionListener(e -> {
+            onStartWithDifficulty.accept(getPlayerName(), selectedDifficulty);
+        };
+
+        buttons[0].addActionListener(e -> triggerStart.run());
+        nameField.addActionListener(e -> triggerStart.run());
+        guideBtn.addActionListener(e -> {
             playClick();
-            onStart.accept(getPlayerName());
+            if (onGuide != null) {
+                onGuide.run();
+            }
         });
         buttons[1].addActionListener(e -> {
             playClick();
@@ -121,9 +178,25 @@ public class MenuScreen extends JPanel {
         });
     }
 
+    public Difficulty.Mode getSelectedDifficulty() {
+        return selectedDifficulty;
+    }
+
+    public void setSelectedDifficulty(Difficulty.Mode mode) {
+        if (mode == null) {
+            return;
+        }
+        this.selectedDifficulty = mode;
+        Difficulty.Mode[] all = Difficulty.Mode.values();
+        for (int i = 0; i < all.length; i++) {
+            difficultyButtons[i].setPrimary(all[i] == mode);
+        }
+        repaint();
+    }
+
     private String soundButtonLabel() {
         boolean muted = soundEngine != null && soundEngine.isMuted();
-        return muted ? "♦ ÂM THANH 8-BIT: TẮT" : "► ÂM THANH 8-BIT: BẬT";
+        return muted ? "♦ ÂM THANH: TẮT" : "► ÂM THANH: BẬT";
     }
 
     private void playClick() {
@@ -165,7 +238,7 @@ public class MenuScreen extends JPanel {
                 }
             }
         });
-        nameField.setFont(resources.getPixelFont(18f));
+        nameField.setFont(resources.getPixelFont(17f));
         nameField.setHorizontalAlignment(JTextField.CENTER);
         nameField.setForeground(PixelTheme.PIXEL_INK);
         nameField.setCaretColor(PixelTheme.HUST_CRIMSON);
@@ -173,8 +246,8 @@ public class MenuScreen extends JPanel {
         nameField.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(PixelTheme.PIXEL_INK, 3),
                 BorderFactory.createEmptyBorder(5, 10, 5, 10)));
-        nameField.setMaximumSize(new Dimension(290, 42));
-        nameField.setPreferredSize(new Dimension(290, 42));
+        nameField.setMaximumSize(new Dimension(310, 40));
+        nameField.setPreferredSize(new Dimension(310, 40));
         nameField.setAlignmentX(Component.CENTER_ALIGNMENT);
     }
 
@@ -183,26 +256,56 @@ public class MenuScreen extends JPanel {
         setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
         setPreferredSize(new Dimension(GameConstants.WIDTH, GameConstants.HEIGHT));
 
-        // Leave top space for header + Sanbaka showcase card painted in paintComponent
-        add(Box.createVerticalStrut(360));
+        // Leave top space (y = 0..338) for Header + Storyline card painted in paintComponent
+        add(Box.createVerticalStrut(340));
+
+        JLabel diffTitle = new JLabel("CHỌN CHẾ ĐỘ CHƠI:");
+        diffTitle.setFont(resources.getPixelFont(13f));
+        diffTitle.setForeground(PixelTheme.PIXEL_INK);
+        diffTitle.setAlignmentX(Component.CENTER_ALIGNMENT);
+        add(diffTitle);
+        add(Box.createVerticalStrut(6));
+
+        JPanel diffRow = new JPanel();
+        diffRow.setOpaque(false);
+        diffRow.setLayout(new BoxLayout(diffRow, BoxLayout.X_AXIS));
+        diffRow.setAlignmentX(Component.CENTER_ALIGNMENT);
+        diffRow.setMaximumSize(new Dimension(360, 38));
+        for (int i = 0; i < difficultyButtons.length; i++) {
+            if (i > 0) {
+                diffRow.add(Box.createHorizontalStrut(8));
+            }
+            diffRow.add(difficultyButtons[i]);
+        }
+        add(diffRow);
+        add(Box.createVerticalStrut(14));
 
         JLabel prompt = new JLabel("MÃ SỐ / TÊN SINH VIÊN (1–16 KÝ TỰ):");
         prompt.setFont(resources.getPixelFont(13f));
         prompt.setForeground(PixelTheme.HUST_CRIMSON_DARK);
         prompt.setAlignmentX(Component.CENTER_ALIGNMENT);
         add(prompt);
-        add(Box.createVerticalStrut(6));
+        add(Box.createVerticalStrut(5));
         add(nameField);
-        add(Box.createVerticalStrut(18));
+        add(Box.createVerticalStrut(14));
 
-        for (int i = 0; i < buttons.length; i++) {
-            if (i > 0) {
-                add(Box.createVerticalStrut(10));
-            }
-            add(buttons[i]);
-        }
+        add(buttons[0]);
+        add(Box.createVerticalStrut(8));
+        add(guideBtn);
+        add(Box.createVerticalStrut(8));
+        add(buttons[1]);
         add(Box.createVerticalStrut(10));
-        add(soundToggleBtn);
+
+        JPanel bottomRow = new JPanel();
+        bottomRow.setOpaque(false);
+        bottomRow.setLayout(new BoxLayout(bottomRow, BoxLayout.X_AXIS));
+        bottomRow.setAlignmentX(Component.CENTER_ALIGNMENT);
+        bottomRow.setMaximumSize(new Dimension(320, 36));
+        bottomRow.add(soundToggleBtn);
+        bottomRow.add(Box.createHorizontalStrut(8));
+        bottomRow.add(buttons[2]);
+        add(bottomRow);
+
         add(Box.createVerticalGlue());
     }
 
@@ -225,19 +328,17 @@ public class MenuScreen extends JPanel {
 
             int cx = getWidth() / 2;
 
-            // Retro yellow-gold 8-bit title like "SANBAKA RUN" in sanbaka_demo.jpeg
             PixelTheme.drawChunkyPixelBanner(
                     g,
                     resources.getPixelFont(15f),
                     "SANBAKA CODE",
                     cx,
-                    38,
+                    28,
                     3,
                     PixelTheme.HUST_GOLD,
                     PixelTheme.PIXEL_INK
             );
 
-            // Black pill "百科ちゃん" + subtitle "BÁCH KHOA OOP SURVIVAL • IT3100!"
             g.setFont(resources.getPixelFont(13f));
             FontMetrics fm = g.getFontMetrics();
             BufferedImage hyakka = resources.getImage("badge_hyakka").orElse(null);
@@ -247,20 +348,16 @@ public class MenuScreen extends JPanel {
             int subX = cx - totalSubW / 2;
 
             if (hyakka != null) {
-                g.drawImage(hyakka, subX, 101, null);
-            } else {
-                g.setColor(PixelTheme.PIXEL_INK);
-                g.fillRect(subX, 101, pillW, 22);
+                g.drawImage(hyakka, subX, 90, null);
             }
             PixelTheme.drawShadowString(
-                    g, sub, subX + pillW, 118, Color.WHITE, PixelTheme.PIXEL_INK);
+                    g, sub, subX + pillW, 107, Color.WHITE, PixelTheme.PIXEL_INK);
 
-            // Main Exam Dialog Card housing Sanbaka & the interactive form!
-            int cardW = Math.min(484, getWidth() - 32);
+            int cardW = Math.min(496, getWidth() - 28);
             int cardX = cx - cardW / 2;
-            PixelTheme.drawExamDialogCard(g, cardX, 140, cardW, 565);
+            PixelTheme.drawExamDialogCard(g, cardX, 126, cardW, 634);
 
-            // Inside top of card: Sanbaka portrait box + Speech bubble!
+            // Storyline showcase inside top of card (using "Boss SOICT" without "THT")
             BufferedImage portrait = resources.getImage(
                     animFrame == 0 ? "portrait_happy" : "portrait_focus").orElse(null);
             PixelTheme.drawPortraitBox(
@@ -268,60 +365,49 @@ public class MenuScreen extends JPanel {
                     portrait,
                     resources.getImage("jp_yaruzo").orElse(null),
                     "SANBAKA",
-                    resources.getPixelFont(11f),
-                    cardX + 28,
-                    172,
-                    112,
-                    136
+                    resources.getPixelFont(10f),
+                    cardX + 24,
+                    150,
+                    108,
+                    162
             );
 
-            int bubbleX = cardX + 154;
-            int bubbleW = cardW - 182;
-            PixelTheme.drawChunkyPixelBanner(
-                    g,
-                    resources.getPixelFont(12f),
-                    "8 KÌ BÁCH KHOA!",
-                    bubbleX + bubbleW / 2,
-                    174,
-                    2,
-                    PixelTheme.HUST_CRIMSON,
-                    PixelTheme.PIXEL_INK
-            );
-
-            PixelTheme.drawSpeechBox(g, bubbleX, 214, bubbleW, 92, true);
-            g.setFont(resources.getPixelFont(12f));
+            int storyX = cardX + 144;
+            int storyW = cardW - 168;
+            g.setColor(PixelTheme.HUST_CRIMSON);
+            g.fillRect(storyX, 150, storyW, 24);
             g.setColor(PixelTheme.PIXEL_INK);
-            g.drawString("Cùng Sanbaka gõ sạch Bug &", bubbleX + 10, 235);
-            g.drawString("Deadline qua đủ 8 Học Kì!", bubbleX + 10, 253);
-            g.setColor(PixelTheme.HUST_CRIMSON_DARK);
-            g.drawString("► Kì 8: Bảo vệ Đồ Án OOP!", bubbleX + 10, 273);
-            g.setColor(new Color(18, 115, 135));
-            g.drawString("► Combo ≥10 mở OVERDRIVE!", bubbleX + 10, 292);
+            g.drawRect(storyX, 150, storyW - 1, 23);
+            g.setFont(resources.getPixelFont(11f));
+            g.setColor(PixelTheme.HUST_GOLD);
+            g.drawString("♦ CỐT TRUYỆN: HÀNH TRÌNH 8 KÌ BÁCH KHOA", storyX + 8, 166);
 
-            // Divider line above form
+            PixelTheme.drawSpeechBox(g, storyX, 180, storyW, 132, true);
+            g.setFont(resources.getPixelFont(11.5f));
+            String[] storyLines = {
+                "Mùa thi Bách Khoa ập tới! Cô bé Sanbaka",
+                "phải dùng tuyệt kỹ gõ code dọn sạch Bug &",
+                "Deadline xuyên suốt 7 Học Kì căng thẳng.",
+                "Tại Kì 8 (Bảo vệ Đồ Án), Sanbaka phải vượt",
+                "qua Boss SOICT để tốt nghiệp Cổng Parabol!"
+            };
+            for (int i = 0; i < storyLines.length; i++) {
+                g.setColor(i >= 3 ? PixelTheme.HUST_CRIMSON_DARK : PixelTheme.PIXEL_INK);
+                g.drawString(storyLines[i], storyX + 10, 204 + i * 22);
+            }
+
+            // Divider line above Difficulty + Form
             g.setColor(PixelTheme.HUST_GOLD_DARK);
-            g.fillRect(cardX + 28, 326, cardW - 56, 2);
+            g.fillRect(cardX + 24, 330, cardW - 48, 2);
 
-            // Bottom footer instructions (just like sanbaka_demo.jpeg!)
-            int footY = 742;
-            g.setFont(resources.getPixelFont(13f));
-            drawCenteredFooterLine(g, "Gõ phím [a–z] để Sanbaka tung chiêu khóa mục tiêu", cx, footY, Color.WHITE);
-            drawCenteredFooterLine(g, "Diệt từ ≤ 1.5s nổ ► SHOCKWAVE • Diệt ♦ Trà Đá hồi Giáp/HP", cx, footY + 24, PixelTheme.HUST_GOLD);
-            drawCenteredFooterLine(g, "Nhấn [ENTER] vào thi ngay • [ESC] tạm nghỉ uống trà đá", cx, footY + 48, Color.WHITE);
-
-            // Animated mini battle Sanbaka at bottom center!
+            // Animated mini battle Sanbaka at bottom footer!
             BufferedImage chibi = resources.getImage("sanbaka_cast_" + animFrame).orElse(null);
             if (chibi != null) {
-                g.drawImage(chibi, cx - 24, 804, 48, 48, null);
+                g.drawImage(chibi, cx - 28, 788, 56, 56, null);
             }
         } finally {
             g.dispose();
         }
         super.paintComponent(graphics);
-    }
-
-    private static void drawCenteredFooterLine(Graphics2D g, String text, int cx, int y, Color fg) {
-        FontMetrics fm = g.getFontMetrics();
-        PixelTheme.drawShadowString(g, text, cx - fm.stringWidth(text) / 2, y, fg, PixelTheme.PIXEL_INK);
     }
 }

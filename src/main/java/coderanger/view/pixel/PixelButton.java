@@ -16,18 +16,15 @@ import javax.swing.JButton;
  */
 @SuppressWarnings("serial")
 public class PixelButton extends JButton {
-    private final Color baseBg;
-    private final Color hoverBg;
-    private final Color textFg;
-    private final Color borderAccent;
+    private Color baseBg;
+    private Color hoverBg;
+    private Color textFg;
+    private Color borderAccent;
     private boolean hovered;
 
     public PixelButton(String text, Font font, boolean primary) {
         super(text);
-        this.baseBg = primary ? PixelTheme.HUST_GOLD : PixelTheme.EXAM_CREAM;
-        this.hoverBg = primary ? PixelTheme.HUST_GOLD_BRIGHT : new Color(255, 243, 205);
-        this.textFg = primary ? PixelTheme.PIXEL_INK : PixelTheme.HUST_CRIMSON_DARK;
-        this.borderAccent = primary ? PixelTheme.HUST_CRIMSON : PixelTheme.HUST_GOLD_DARK;
+        applyPrimaryColors(primary);
 
         setFont(font);
         setContentAreaFilled(false);
@@ -51,6 +48,18 @@ public class PixelButton extends JButton {
                 repaint();
             }
         });
+    }
+
+    public void setPrimary(boolean primary) {
+        applyPrimaryColors(primary);
+        repaint();
+    }
+
+    private void applyPrimaryColors(boolean primary) {
+        this.baseBg = primary ? PixelTheme.HUST_GOLD : PixelTheme.EXAM_CREAM;
+        this.hoverBg = primary ? PixelTheme.HUST_GOLD_BRIGHT : new Color(255, 243, 205);
+        this.textFg = primary ? PixelTheme.PIXEL_INK : PixelTheme.HUST_CRIMSON_DARK;
+        this.borderAccent = primary ? PixelTheme.HUST_CRIMSON : PixelTheme.HUST_GOLD_DARK;
     }
 
     @Override

@@ -93,3 +93,14 @@ aggregation
 scholarship
 polymorphic
 encapsulate
+
+quicksort
+polymorphic
+hypervisor
+hexadecimal
+encapsulate
+synchronize
+cybernetics
+abstraction
+inheritance
+constructor

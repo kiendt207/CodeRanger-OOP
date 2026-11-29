@@ -21,14 +21,14 @@ public class PlayingScreen extends JPanel {
     private long lastTime;
 
     public PlayingScreen(GameManager manager, ResourceManager resources) {
-        this(manager, resources, new SoundEngine(true), record -> { });
+        this(manager, resources, new SoundEngine(true), record -> { }, () -> { });
     }
 
     public PlayingScreen(
             GameManager manager,
             ResourceManager resources,
             Consumer<GameRecord> onGameFinished) {
-        this(manager, resources, new SoundEngine(true), onGameFinished);
+        this(manager, resources, new SoundEngine(true), onGameFinished, () -> { });
     }
 
     public PlayingScreen(
@@ -36,11 +36,35 @@ public class PlayingScreen extends JPanel {
             ResourceManager resources,
             SoundEngine soundEngine,
             Consumer<GameRecord> onGameFinished) {
+        this(manager, resources, soundEngine, onGameFinished, () -> { });
+    }
+
+    public PlayingScreen(
+            GameManager manager,
+            ResourceManager resources,
+            SoundEngine soundEngine,
+            Consumer<GameRecord> onGameFinished,
+            Runnable onReturnToMenu) {
         this.manager = manager;
         this.soundEngine = soundEngine;
         this.onGameFinished = onGameFinished;
         setLayout(new BorderLayout());
-        panel = new GamePanel(manager, resources, soundEngine);
+        setFocusTraversalKeysEnabled(false);
+
+        Runnable handleReturnHome = () -> {
+            stopLoop();
+            if (onReturnToMenu != null) {
+                onReturnToMenu.run();
+            }
+        };
+
+        panel = new GamePanel(
+                manager,
+                resources,
+                soundEngine,
+                handleReturnHome,
+                this::requestGameFocus
+        );
         add(panel, BorderLayout.CENTER);
         addKeyListener(new InputHandler(manager));
         setFocusable(true);

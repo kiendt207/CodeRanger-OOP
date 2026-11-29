@@ -11,11 +11,13 @@ public class Player extends GameObject {
     private static final int WIDTH = 64;
     private static final int HEIGHT = 56;
 
-    private static final int MAX_HP = 5;
-    private static final int MAX_SHIELD = 3;
+    public static final int MAX_HP = 5;
+    public static final int MAX_SHIELD = 3;
+    public static final double SHIELD_DURATION = GameConstants.ACTIVE_SHIELD_DURATION;
 
     private int hp;
-    private int shieldLayers;
+    private int shieldLayers; // Số lượt khiên dự trữ (kích hoạt chủ động)
+    private double activeShieldRemaining;
 
     public Player() {
         this(GameConstants.PLAYER_X, GameConstants.PLAYER_Y);
@@ -25,16 +27,18 @@ public class Player extends GameObject {
         super(x - WIDTH / 2.0, y - HEIGHT / 2.0, WIDTH, HEIGHT);
         this.hp = MAX_HP;
         this.shieldLayers = 1;
+        this.activeShieldRemaining = 0.0;
     }
 
     @Override
     public void update(double dt) {
-        // Player đứng yên theo đặc tả.
-        // Không xử lý input tại model này.
+        if (dt > 0.0 && activeShieldRemaining > 0.0) {
+            activeShieldRemaining = Math.max(0.0, activeShieldRemaining - dt);
+        }
     }
 
-    @Override 
-    public void render(Graphics2D g){
+    @Override
+    public void render(Graphics2D g) {
         if (!isAlive()) {
             return;
         }
@@ -45,12 +49,10 @@ public class Player extends GameObject {
         double cx = getX() + getWidth() / 2.0;
         double cy = getY() + getHeight() / 2.0;
 
-        // Vẽ shield bên ngoài phi thuyền.
-        if (shieldLayers > 0) {
-            g.setColor(new Color(70, 190, 255, 180));
-            g.setStroke(new BasicStroke(2.0f));
-            int radius = 34 + shieldLayers * 3;
-
+        if (isShieldActive()) {
+            g.setColor(new Color(70, 220, 255, 200));
+            g.setStroke(new BasicStroke(3.0f));
+            int radius = 40;
             g.drawOval(
                 (int) cx - radius,
                 (int) cy - radius,
@@ -59,7 +61,6 @@ public class Player extends GameObject {
             );
         }
 
-        // Vẽ phi thuyền bằng Polygon, không cần ảnh.
         Polygon ship = new Polygon();
         ship.addPoint((int) cx, (int) getY());
         ship.addPoint((int) (getX() + getWidth()), (int) (cy + 12));
@@ -74,7 +75,6 @@ public class Player extends GameObject {
         g.setColor(Color.WHITE);
         g.drawPolygon(ship);
 
-        // Buồng lái.
         g.setColor(new Color(35, 65, 115));
         g.fillOval((int) cx - 7, (int) cy - 9, 14, 20);
 
@@ -82,30 +82,46 @@ public class Player extends GameObject {
         g.setStroke(oldStroke);
     }
 
+    public boolean activateShield() {
+        if (!isAlive() || isShieldActive() || shieldLayers <= 0) {
+            return false;
+        }
+        shieldLayers--;
+        activeShieldRemaining = SHIELD_DURATION;
+        return true;
+    }
+
+    public boolean isShieldActive() {
+        return activeShieldRemaining > 0.0;
+    }
+
+    public double getActiveShieldRemaining() {
+        return activeShieldRemaining;
+    }
+
     public int takeDamage(int damage) {
-        if (damage < 0){
+        if (damage < 0) {
             throw new IllegalArgumentException("Damage must be non-negative");
         }
-
-        int hpLost = 0;
-        for (int i = 0; i < damage && hp > 0; i++){
-            if (shieldLayers > 0) shieldLayers--;
-            else{
-                hp--;
-                hpLost++;
-            }
+        if (!isAlive() || damage == 0) {
+            return 0;
+        }
+        if (isShieldActive()) {
+            return 0;
         }
 
-        if (hp == 0) setAlive(false);
-
+        int hpLost = Math.min(hp, damage);
+        hp -= hpLost;
+        if (hp == 0) {
+            setAlive(false);
+        }
         return hpLost;
     }
 
     public boolean addShield() {
-        if (shieldLayers >= MAX_SHIELD){
+        if (shieldLayers >= MAX_SHIELD) {
             return false;
         }
-
         shieldLayers++;
         return true;
     }
@@ -114,7 +130,7 @@ public class Player extends GameObject {
         if (amount < 0) {
             throw new IllegalArgumentException("Healing amount must be non-negative");
         }
-        if (amount == 0 || hp == 0 || hp >= MAX_HP){
+        if (amount == 0 || hp == 0 || hp >= MAX_HP) {
             return false;
         }
 
@@ -135,8 +151,13 @@ public class Player extends GameObject {
     }
 
     public void reset() {
+        reset(1);
+    }
+
+    public void reset(int startingShieldCharges) {
         hp = MAX_HP;
-        shieldLayers = 1;
+        shieldLayers = Math.max(0, Math.min(MAX_SHIELD, startingShieldCharges));
+        activeShieldRemaining = 0.0;
         setAlive(true);
     }
 }

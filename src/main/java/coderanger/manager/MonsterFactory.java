@@ -5,8 +5,6 @@ import coderanger.model.BossMonster;
 import coderanger.model.Monster;
 import coderanger.model.NormalMonster;
 import coderanger.util.GameConstants;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 import java.util.Random;
 
@@ -24,6 +22,7 @@ public class MonsterFactory {
     private boolean hasLastSpawnX;
     private double lastSpawnX;
     private int pendingStreak;
+    private double pendingMinionSpeedMult = 1.0;
 
     public MonsterFactory() {
         this(new WordProvider(2026L), new Random(2026L), 2026L);
@@ -45,11 +44,19 @@ public class MonsterFactory {
         this.resetSeed = seed;
     }
 
+    public void setDifficultyMode(Difficulty.Mode mode) {
+        this.difficulty.setMode(mode);
+    }
+
+    public Difficulty.Mode getDifficultyMode() {
+        return this.difficulty.getMode();
+    }
+
     public Monster createNormal(int level, double now, boolean minion) {
         double centerX = selectSpawnCenterX();
-        double centerY = minion ? 250.0 : -30.0;
+        double centerY = minion ? 305.0 : -30.0;
         double speed = minion
-                ? difficulty.normalSpeed(now)
+                ? difficulty.normalSpeed(GameConstants.BOSS_START)
                 : difficulty.effectiveNormalSpeed(now, pendingStreak);
         return new NormalMonster(
                 centerX - NormalMonster.SIZE / 2.0,
@@ -72,6 +79,33 @@ public class MonsterFactory {
         }
     }
 
+    public Monster createBossMinion(int phase, double now) {
+        double centerX = selectSpawnCenterX();
+        double centerY = 305.0;
+        double speed = difficulty.normalSpeed(GameConstants.BOSS_START) * pendingMinionSpeedMult;
+        return new NormalMonster(
+                centerX - NormalMonster.SIZE / 2.0,
+                centerY - NormalMonster.SIZE / 2.0,
+                wordProvider.nextBossMinion(phase),
+                now,
+                sequence++,
+                speed,
+                true
+        );
+    }
+
+    public Monster createBossMinion(int phase, double now, double speedMultiplier) {
+        double previous = this.pendingMinionSpeedMult;
+        this.pendingMinionSpeedMult = (Double.isFinite(speedMultiplier) && speedMultiplier > 0.0)
+                ? speedMultiplier
+                : 1.0;
+        try {
+            return createBossMinion(phase, now);
+        } finally {
+            this.pendingMinionSpeedMult = previous;
+        }
+    }
+
     public Monster createBonus(int level, double now) {
         double centerX = selectSpawnCenterX();
         double centerY = -30.0;
@@ -87,11 +121,42 @@ public class MonsterFactory {
     }
 
     public BossMonster createBoss(double now) {
-        List<List<String>> wordsByPhase = new ArrayList<>();
-        for (int phase = 1; phase <= 3; phase++) {
-            wordsByPhase.add(wordProvider.phaseWords(phase));
+        return new BossMonster(
+                difficulty.bossMaxHp(),
+                difficulty.bossSummonIntervals(),
+                GameConstants.BOSS_NAME,
+                now,
+                sequence++
+        );
+    }
+
+    private double selectSpawnCenterX() {
+        if (!hasLastSpawnX) {
+            double cx = MIN_SPAWN_X + random.nextDouble() * (MAX_SPAWN_X - MIN_SPAWN_X);
+            lastSpawnX = cx;
+            hasLastSpawnX = true;
+            return cx;
         }
-        return new BossMonster(wordsByPhase, now, sequence++);
+
+        for (int attempt = 0; attempt < 12; attempt++) {
+            double candidate = MIN_SPAWN_X + random.nextDouble() * (MAX_SPAWN_X - MIN_SPAWN_X);
+            if (Math.abs(candidate - lastSpawnX) >= MIN_SPAWN_SEPARATION) {
+                lastSpawnX = candidate;
+                return candidate;
+            }
+        }
+
+        double bestPoint = FALLBACK_POINTS[0];
+        double bestDist = Math.abs(bestPoint - lastSpawnX);
+        for (int i = 1; i < FALLBACK_POINTS.length; i++) {
+            double dist = Math.abs(FALLBACK_POINTS[i] - lastSpawnX);
+            if (dist > bestDist) {
+                bestDist = dist;
+                bestPoint = FALLBACK_POINTS[i];
+            }
+        }
+        lastSpawnX = bestPoint;
+        return bestPoint;
     }
 
     private double selectSpawnCenterX() {

@@ -19,6 +19,7 @@ public class GameFrame extends JFrame {
     private final JPanel mainPanel;
     private final GameManager manager;
     private final MenuScreen menuScreen;
+    private final GuideScreen guideScreen;
     private final PlayingScreen playingScreen;
     private final ResultsScreen resultsScreen;
     private final LeaderboardScreen leaderboardScreen;
@@ -43,17 +44,31 @@ public class GameFrame extends JFrame {
         setResizable(true);
         add(mainPanel);
 
-        menuScreen = new MenuScreen(playerName -> {
-            snapshotPreviousBest();
-            manager.start(playerName);
-            showPlay();
-        }, this::showLeaderboard, resources, soundEngine);
+        menuScreen = new MenuScreen(
+                (playerName, difficultyMode) -> {
+                    snapshotPreviousBest();
+                    manager.start(playerName, difficultyMode);
+                    showPlay();
+                },
+                this::showLeaderboard,
+                this::showGuide,
+                resources,
+                soundEngine
+        );
 
-        playingScreen = new PlayingScreen(manager, resources, soundEngine, this::showResults);
+        guideScreen = new GuideScreen(this::showMenu, resources, soundEngine);
+
+        playingScreen = new PlayingScreen(
+                manager,
+                resources,
+                soundEngine,
+                this::showResults,
+                this::showMenu
+        );
 
         resultsScreen = new ResultsScreen(() -> {
             snapshotPreviousBest();
-            manager.start(manager.getPlayerName());
+            manager.start(manager.getPlayerName(), manager.getDifficulty().getMode());
             showPlay();
         }, this::showMenu, resources, soundEngine);
 
@@ -61,6 +76,7 @@ public class GameFrame extends JFrame {
                 manager.getHistoryStore(), this::showMenu, resources, soundEngine);
 
         mainPanel.add(menuScreen, "MENU");
+        mainPanel.add(guideScreen, "GUIDE");
         mainPanel.add(playingScreen, "PLAY");
         mainPanel.add(resultsScreen, "RESULTS");
         mainPanel.add(leaderboardScreen, "LEADERBOARD");
@@ -88,6 +104,10 @@ public class GameFrame extends JFrame {
     public void showMenu() {
         playingScreen.stopLoop();
         cardLayout.show(mainPanel, "MENU");
+    }
+
+    public void showGuide() {
+        cardLayout.show(mainPanel, "GUIDE");
     }
 
     public void showPlay() {

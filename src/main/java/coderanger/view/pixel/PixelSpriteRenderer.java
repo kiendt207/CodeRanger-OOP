@@ -12,9 +12,9 @@ import coderanger.resource.ResourceManager;
 import coderanger.util.GameConstants;
 import java.awt.BasicStroke;
 import java.awt.Color;
-import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
+import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.Stroke;
 import java.awt.image.BufferedImage;
@@ -23,11 +23,16 @@ import java.util.Locale;
 import java.util.Optional;
 
 /**
- * Renders the 540x900 logical gameplay arena, HUD, Sanbaka battle animations,
- * pixel monsters, Boss phases, Victory Parabol portal, and Pause Tea Break overlay.
+ * Renders the 540x900 logical gameplay arena, HUD, active skill buttons (Shockwave x2 & Shield 4s),
+ * zoomed pixel Boss SOICT THT with top percentage HP bar, Victory Parabol portal,
+ * and Pause Tea Break overlay with Return-to-Menu button.
  */
 public class PixelSpriteRenderer {
     public static final Rectangle MUTE_BUTTON_BOUNDS = new Rectangle(504, 8, 28, 28);
+    public static final Rectangle SHOCKWAVE_BUTTON_BOUNDS = new Rectangle(12, 796, 178, 64);
+    public static final Rectangle SHIELD_BUTTON_BOUNDS = new Rectangle(350, 796, 178, 64);
+    public static final Rectangle PAUSE_RESUME_BOUNDS = new Rectangle(196, 456, 280, 38);
+    public static final Rectangle PAUSE_HOME_BOUNDS = new Rectangle(196, 504, 280, 38);
 
     private final ResourceManager resources;
     private final SoundEngine soundEngine;
@@ -132,23 +137,35 @@ public class PixelSpriteRenderer {
             g.fillOval(cx - r, cy - r + 8, r * 2, r * 2 - 12);
         }
 
-        // Shield layers (1..3 pixel barrier rings)
-        int shields = player.getShieldLayers();
-        Stroke oldStroke = g.getStroke();
-        for (int s = 1; s <= shields; s++) {
-            int radius = 33 + s * 5;
-            g.setColor(s == shields ? PixelTheme.CYAN_BRIGHT : PixelTheme.CYAN_SHIELD);
-            g.setStroke(new BasicStroke(2.0f));
+        // Active 4.0s Shield Force-Field Dome!
+        if (player.isShieldActive()) {
+            double rem = player.getActiveShieldRemaining();
+            boolean expiring = rem <= 1.0 && (((int) (animClock * 14.0)) % 2 == 0);
+            Stroke oldStroke = g.getStroke();
+            int radius = 42;
+            g.setColor(new Color(56, 189, 248, expiring ? 45 : 80));
+            g.fillOval(cx - radius, cy - radius, radius * 2, radius * 2);
+
+            g.setColor(expiring ? Color.WHITE : PixelTheme.CYAN_BRIGHT);
+            g.setStroke(new BasicStroke(3.0f));
             g.drawOval(cx - radius, cy - radius, radius * 2, radius * 2);
 
-            // Orbiting pixel shield nodes
-            double angle = animClock * (1.8 + s * 0.5) + s * 2.1;
-            int nx = cx + (int) Math.round(Math.cos(angle) * radius);
-            int ny = cy + (int) Math.round(Math.sin(angle) * radius);
-            g.setColor(PixelTheme.HUST_GOLD);
-            g.fillRect(nx - 2, ny - 2, 5, 5);
+            for (int i = 0; i < 4; i++) {
+                double angle = animClock * 3.2 + i * (Math.PI / 2.0);
+                int nx = cx + (int) Math.round(Math.cos(angle) * radius);
+                int ny = cy + (int) Math.round(Math.sin(angle) * radius);
+                g.setColor(PixelTheme.HUST_GOLD);
+                g.fillRect(nx - 3, ny - 3, 6, 6);
+            }
+            g.setStroke(oldStroke);
+
+            g.setFont(resources.getPixelFont(11f));
+            String sTag = String.format(Locale.ROOT, "KHIÊN: %.1fs", rem);
+            FontMetrics sfm = g.getFontMetrics();
+            PixelTheme.drawShadowString(
+                    g, sTag, cx - sfm.stringWidth(sTag) / 2, cy - 46,
+                    PixelTheme.CYAN_BRIGHT, PixelTheme.PIXEL_INK);
         }
-        g.setStroke(oldStroke);
 
         // Choose Sanbaka battle sprite (32x32 -> drawn 2x = 64x64)
         int frame = ((int) (animClock * 5.0)) % 2;
@@ -170,11 +187,123 @@ public class PixelSpriteRenderer {
 
         // Small HUST nameplate under Sanbaka
         g.setFont(resources.getPixelFont(11f));
-        String tag = streak >= 20 ? "♦ SANBAKA OVERDRIVE ♦" : "SANBAKA • BÁCH KHOA";
+        String tag = streak >= 20 ? "♦ OVERDRIVE ♦" : "SANBAKA";
         FontMetrics fm = g.getFontMetrics();
         Color tagColor = streak >= 20 ? PixelTheme.HUST_GOLD : PixelTheme.EXAM_CREAM;
         PixelTheme.drawShadowString(
-                g, tag, cx - fm.stringWidth(tag) / 2, cy + 44, tagColor, PixelTheme.PIXEL_INK);
+                g, tag, cx - fm.stringWidth(tag) / 2, cy + 46, tagColor, PixelTheme.PIXEL_INK);
+    }
+
+    public void renderSkillButtons(Graphics2D g, GameManager manager, Point hoverLogical, double animClock) {
+        Player player = manager.getPlayer();
+        int swUses = manager.getShockwaveUsesRemaining();
+        boolean hasTargets = manager.getMonsters().stream().anyMatch(m -> m.isAlive() && !m.isBoss());
+        boolean swReady = swUses > 0 && hasTargets;
+        boolean swHover = hoverLogical != null && SHOCKWAVE_BUTTON_BOUNDS.contains(hoverLogical);
+
+        // 1. Left Button: Active Shockwave (Screen-wipe, max 2 uses)
+        drawSkillCard(
+                g,
+                SHOCKWAVE_BUTTON_BOUNDS,
+                swUses > 0,
+                swHover && swUses > 0,
+                false,
+                0.0,
+                PixelTheme.HUST_GOLD,
+                new Color(74, 34, 18),
+                resources.getImage("icon_shockwave").orElse(null),
+                "SHOCKWAVE [ENTER]",
+                swUses > 0
+                        ? (swReady ? ("CÒN " + swUses + "/2 • DIỆT SẠCH!") : ("CÒN " + swUses + "/2 LẦN DÙNG"))
+                        : "HẾT LƯỢT (0/2)"
+        );
+
+        // 2. Right Button: Active Timed Shield (4.0s duration)
+        int shieldCharges = player != null ? player.getShieldLayers() : 0;
+        boolean shieldActive = player != null && player.isShieldActive();
+        double shieldRatio = shieldActive
+                ? (player.getActiveShieldRemaining() / Player.SHIELD_DURATION)
+                : 0.0;
+        boolean shHover = hoverLogical != null && SHIELD_BUTTON_BOUNDS.contains(hoverLogical);
+
+        String shieldSub;
+        if (shieldActive) {
+            shieldSub = String.format(Locale.ROOT, "ĐANG BẬT: %.1fs / 4s", player.getActiveShieldRemaining());
+        } else if (shieldCharges > 0) {
+            shieldSub = "SẴN SÀNG: x" + shieldCharges + " (4 GIÂY)";
+        } else {
+            shieldSub = "HẾT KHIÊN (ĂN TRÀ ĐÁ)";
+        }
+
+        drawSkillCard(
+                g,
+                SHIELD_BUTTON_BOUNDS,
+                shieldActive || shieldCharges > 0,
+                shHover && !shieldActive && shieldCharges > 0,
+                shieldActive,
+                shieldRatio,
+                PixelTheme.CYAN_BRIGHT,
+                new Color(16, 48, 68),
+                resources.getImage("icon_shield").orElse(null),
+                "BẬT KHIÊN [SPACE]",
+                shieldSub
+        );
+    }
+
+    private void drawSkillCard(
+            Graphics2D g,
+            Rectangle bounds,
+            boolean enabled,
+            boolean hovered,
+            boolean activeCountdown,
+            double progressRatio,
+            Color accentColor,
+            Color activeFill,
+            BufferedImage icon,
+            String title,
+            String subtitle) {
+        int x = bounds.x;
+        int y = bounds.y;
+        int w = bounds.width;
+        int h = bounds.height;
+
+        // Chunky pixel drop shadow
+        g.setColor(PixelTheme.PIXEL_INK);
+        g.fillRect(x + 3, y + 3, w, h);
+
+        Color bg = !enabled
+                ? new Color(36, 24, 32)
+                : (hovered ? activeFill.brighter() : activeFill);
+        g.setColor(bg);
+        g.fillRect(x, y, w, h);
+
+        Color border = enabled ? (hovered ? Color.WHITE : accentColor) : new Color(90, 70, 82);
+        g.setColor(border);
+        g.drawRect(x, y, w - 1, h - 1);
+        g.drawRect(x + 1, y + 1, w - 3, h - 3);
+
+        if (icon != null) {
+            g.drawImage(icon, x + 8, y + 10, 24, 24, null);
+        }
+
+        g.setFont(resources.getPixelFont(12f));
+        g.setColor(enabled ? accentColor : PixelTheme.TEXT_MUTED);
+        g.drawString(title, x + 36, y + 23);
+
+        g.setFont(resources.getPixelFont(10f));
+        g.setColor(enabled ? Color.WHITE : PixelTheme.TEXT_MUTED);
+        g.drawString(subtitle, x + 36, y + 41);
+
+        // Bottom status strip / active duration bar
+        g.setColor(PixelTheme.PIXEL_INK);
+        g.fillRect(x + 8, y + h - 13, w - 16, 7);
+        if (activeCountdown) {
+            g.setColor(accentColor);
+            g.fillRect(x + 9, y + h - 12, (int) Math.round((w - 18) * Math.max(0.0, Math.min(1.0, progressRatio))), 5);
+        } else if (enabled) {
+            g.setColor(new Color(accentColor.getRed(), accentColor.getGreen(), accentColor.getBlue(), 165));
+            g.fillRect(x + 9, y + h - 12, w - 18, 5);
+        }
     }
 
     public void renderMonster(
@@ -186,7 +315,7 @@ public class PixelSpriteRenderer {
             return;
         }
         if (monster instanceof BossMonster boss) {
-            renderBoss(g, boss, locked, animClock);
+            renderBoss(g, boss, animClock);
             return;
         }
 
@@ -225,82 +354,103 @@ public class PixelSpriteRenderer {
         }
 
         drawWordPill(g, monster.getFullWord(), monster.getTypedCharacters(),
-                cx, (int) Math.round(monster.getY()) - 8, locked, monster.isBonus());
+                cx, (int) Math.round(monster.getY()) - 8, locked, monster.isBonus(), monster.isMinion());
     }
 
     private void renderBoss(
             Graphics2D g,
             BossMonster boss,
-            boolean locked,
             double animClock) {
-        int phase = Math.max(1, Math.min(3, boss.getPhase()));
-        int frame = ((int) (animClock * (4.0 + phase * 1.5))) % 2;
+        BossMonster.Mood mood = boss.getMood();
+        int moodIdx = mood.getSpriteIndex();
+        int frame = ((int) (animClock * (2.8 + moodIdx * 1.4))) % 2;
         int cx = (int) Math.round(boss.getCenterX());
         int cy = (int) Math.round(boss.getCenterY());
 
-        Optional<BufferedImage> sprite = resources.getImage("boss_p" + phase + "_" + frame);
+        int hitShakeX = boss.getHitFlashRemaining() > 0.0
+                ? ((((int) (animClock * 40)) % 2 == 0) ? -4 : 4)
+                : (mood == BossMonster.Mood.BERSERK && (((int) (animClock * 18)) % 2 == 0) ? 2 : 0);
+
+        Optional<BufferedImage> sprite = resources.getImage("boss_m" + moodIdx + "_" + frame);
+        if (sprite.isEmpty()) {
+            sprite = resources.getImage("boss_p" + Math.min(3, moodIdx) + "_" + frame);
+        }
         if (sprite.isPresent()) {
             BufferedImage img = sprite.get();
-            int dw = img.getWidth() * 2; // 160
-            int dh = img.getHeight() * 2; // 96
-            g.drawImage(img, cx - dw / 2, cy - dh / 2, dw, dh, null);
+            int dw = img.getWidth() * 3;
+            int dh = img.getHeight() * 3;
+            g.drawImage(img, cx - dw / 2 + hitShakeX, cy - dh / 2, dw, dh, null);
         } else {
             boss.render(g);
         }
 
-        if (locked) {
-            drawTargetReticle(g, cx, cy, 86, 52, animClock);
-        }
+        // Top-of-Arena Full-Width Percentage Boss Health Bar (y = 98..136)!
+        renderBossTopHealthBar(g, boss, mood);
+    }
 
-        // Boss overhead status card (Phase + 9-segment HP bar + Countdown bar)
-        int barW = 240;
-        int barX = cx - barW / 2;
-        int barY = 104;
+    private void renderBossTopHealthBar(Graphics2D g, BossMonster boss, BossMonster.Mood mood) {
+        int barX = 14;
+        int barY = 99;
+        int barW = GameConstants.WIDTH - 28;
+        int barH = 38;
 
         g.setColor(PixelTheme.PIXEL_INK);
-        g.fillRect(barX - 2, barY - 2, barW + 4, 38);
-        g.setColor(PixelTheme.HUD_BG);
-        g.fillRect(barX, barY, barW, 34);
-        g.setColor(phase == 3 ? PixelTheme.HUST_GOLD : PixelTheme.HUST_CRIMSON_DOT);
-        g.drawRect(barX, barY, barW - 1, 33);
+        g.fillRect(barX - 2, barY - 2, barW + 4, barH + 4);
+        g.setColor(new Color(38, 12, 26));
+        g.fillRect(barX, barY, barW, barH);
+        Color frameColor = boss.getHitFlashRemaining() > 0.0
+                ? Color.WHITE
+                : switch (mood) {
+                    case HAPPY -> PixelTheme.TEA_GREEN;
+                    case NEUTRAL -> PixelTheme.CYAN_SHIELD;
+                    case ANGRY -> PixelTheme.HUST_GOLD;
+                    case BERSERK -> PixelTheme.ALERT_RED;
+                };
+        g.setColor(frameColor);
+        g.drawRect(barX, barY, barW - 1, barH - 1);
 
-        String phaseTitle = switch (phase) {
-            case 1 -> "KÌ 8 • P1: GIỮA KÌ OOP";
-            case 2 -> "KÌ 8 • P2: ĐỒ ÁN NHÓM";
-            default -> "KÌ 8 • P3: HỘI ĐỒNG CUỐI KÌ!";
-        };
-        g.setFont(resources.getPixelFont(11f));
-        g.setColor(PixelTheme.HUST_GOLD);
-        g.drawString(phaseTitle, barX + 6, barY + 12);
+        // Left title: Boss SOICT THT • [SẮC THÁI]
+        g.setFont(resources.getPixelFont(12f));
+        g.setColor(mood == BossMonster.Mood.BERSERK ? PixelTheme.ALERT_RED : PixelTheme.HUST_GOLD);
+        String title = "♦ " + boss.getBossName() + " • [" + mood.getLabel() + "]";
+        g.drawString(title, barX + 8, barY + 15);
 
-        String timerStr = String.format(Locale.ROOT, "%.1fs", boss.getCountdown());
-        boolean urgent = boss.getCountdown() <= 3.5;
-        g.setColor(urgent ? PixelTheme.ALERT_RED : PixelTheme.CYAN_BRIGHT);
-        g.drawString(timerStr, barX + barW - g.getFontMetrics().stringWidth(timerStr) - 6, barY + 12);
+        // Right percentage label: MÁU: XX%
+        int pct = boss.getHpPercentage();
+        String pctText = "MÁU BOSS: " + pct + "%";
+        g.setFont(resources.getPixelFont(13f));
+        FontMetrics pfm = g.getFontMetrics();
+        g.setColor(pct <= 33 ? PixelTheme.ALERT_RED : Color.WHITE);
+        g.drawString(pctText, barX + barW - pfm.stringWidth(pctText) - 8, barY + 15);
 
-        // 9 segmented HP blocks
-        int segGap = 2;
-        int totalTrackW = barW - 12;
-        int segW = (totalTrackW - segGap * 8) / 9;
-        for (int i = 0; i < BossMonster.MAX_HP; i++) {
-            int sx = barX + 6 + i * (segW + segGap);
-            g.setColor(i < boss.getHp() ? PixelTheme.ALERT_RED : new Color(55, 30, 40));
-            g.fillRect(sx, barY + 16, segW, 8);
-            if (i < boss.getHp()) {
-                g.setColor(new Color(255, 160, 160));
-                g.fillRect(sx, barY + 16, segW, 2);
-            }
+        // Smooth Percentage HP Bar track
+        int trackX = barX + 8;
+        int trackY = barY + 21;
+        int trackW = barW - 16;
+        int trackH = 11;
+
+        g.setColor(new Color(62, 24, 38));
+        g.fillRect(trackX, trackY, trackW, trackH);
+
+        int fillW = (int) Math.round(trackW * boss.getHpRatio());
+        if (fillW > 0) {
+            Color fill = pct > 66
+                    ? new Color(239, 68, 68)
+                    : (pct > 33 ? new Color(245, 158, 11) : new Color(225, 29, 72));
+            g.setColor(fill);
+            g.fillRect(trackX, trackY, fillW, trackH);
+
+            g.setColor(new Color(255, 220, 220, 150));
+            g.fillRect(trackX, trackY, fillW, 3);
         }
 
-        // Countdown timer bar under HP
-        double ratio = Math.max(0.0, Math.min(1.0, boss.getCountdown() / boss.getPhaseDuration()));
-        g.setColor(new Color(40, 25, 35));
-        g.fillRect(barX + 6, barY + 27, totalTrackW, 4);
-        g.setColor(urgent ? PixelTheme.ALERT_RED : PixelTheme.CYAN_SHIELD);
-        g.fillRect(barX + 6, barY + 27, (int) Math.round(totalTrackW * ratio), 4);
-
-        // Large prominent Boss word pill right below Boss chassis!
-        drawBossWordPill(g, boss.getCurrentWord(), boss.getCurrentWordIndex(), cx, cy + 64, locked);
+        // 25%, 50%, 75% tick dividers for easy reading
+        g.setColor(PixelTheme.PIXEL_INK);
+        for (int q = 1; q <= 3; q++) {
+            int tx = trackX + (trackW * q) / 4;
+            g.fillRect(tx, trackY, 2, trackH);
+        }
+        g.drawRect(trackX, trackY, trackW - 1, trackH - 1);
     }
 
     private void drawTargetReticle(Graphics2D g, int cx, int cy, int rx, int ry, double animClock) {
@@ -312,16 +462,12 @@ public class PixelSpriteRenderer {
         int arm = 8;
 
         g.setColor(PixelTheme.HUST_GOLD);
-        // Top-left bracket
         g.fillRect(x0, y0, arm, 3);
         g.fillRect(x0, y0, 3, arm);
-        // Top-right bracket
         g.fillRect(x1 - arm + 1, y0, arm, 3);
         g.fillRect(x1 - 2, y0, 3, arm);
-        // Bottom-left bracket
         g.fillRect(x0, y1 - 2, arm, 3);
         g.fillRect(x0, y1 - arm + 1, 3, arm);
-        // Bottom-right bracket
         g.fillRect(x1 - arm + 1, y1 - 2, arm, 3);
         g.fillRect(x1 - 2, y1 - arm + 1, 3, arm);
     }
@@ -333,11 +479,12 @@ public class PixelSpriteRenderer {
             int cx,
             int baselineY,
             boolean locked,
-            boolean bonus) {
-        g.setFont(resources.getPixelFont(15f));
+            boolean bonus,
+            boolean minion) {
+        g.setFont(resources.getPixelFont(minion ? 16f : 15f));
         FontMetrics fm = g.getFontMetrics();
         int tw = fm.stringWidth(word);
-        int pillW = tw + 12;
+        int pillW = tw + 14;
         int pillH = fm.getHeight() + 4;
         int px = Math.max(4, Math.min(GameConstants.WIDTH - pillW - 4, cx - pillW / 2));
         int py = baselineY - fm.getAscent() - 2;
@@ -347,39 +494,13 @@ public class PixelSpriteRenderer {
 
         Color border = locked
                 ? PixelTheme.HUST_GOLD
-                : (bonus ? PixelTheme.CYAN_SHIELD : new Color(95, 60, 80));
+                : (bonus ? PixelTheme.CYAN_SHIELD : (minion ? PixelTheme.ALERT_RED : new Color(95, 60, 80)));
         g.setColor(border);
         g.drawRect(px, py, pillW - 1, pillH - 1);
 
-        int textX = px + 6;
+        int textX = px + 7;
         int textY = py + fm.getAscent() + 2;
         drawSplitTypedWord(g, fm, word, typed, textX, textY, locked);
-    }
-
-    private void drawBossWordPill(
-            Graphics2D g,
-            String word,
-            int typed,
-            int cx,
-            int baselineY,
-            boolean locked) {
-        g.setFont(resources.getPixelFont(19f));
-        FontMetrics fm = g.getFontMetrics();
-        int tw = fm.stringWidth(word);
-        int pillW = tw + 20;
-        int pillH = fm.getHeight() + 8;
-        int px = cx - pillW / 2;
-        int py = baselineY - fm.getAscent() - 4;
-
-        g.setColor(PixelTheme.PIXEL_INK);
-        g.fillRect(px + 2, py + 2, pillW, pillH);
-        g.setColor(new Color(38, 12, 26));
-        g.fillRect(px, py, pillW, pillH);
-        g.setColor(locked ? PixelTheme.HUST_GOLD : PixelTheme.ALERT_RED);
-        g.drawRect(px, py, pillW - 1, pillH - 1);
-        g.drawRect(px + 1, py + 1, pillW - 3, pillH - 3);
-
-        drawSplitTypedWord(g, fm, word, typed, px + 10, py + fm.getAscent() + 4, true);
     }
 
     private static void drawSplitTypedWord(
@@ -435,7 +556,6 @@ public class PixelSpriteRenderer {
         g.setStroke(new BasicStroke(2.0f));
         g.drawLine(x1, y1, x2, y2);
 
-        // Pixel muzzle & hit cross-sparks
         g.setColor(PixelTheme.HUST_GOLD);
         g.fillRect(x1 - 5, y1 - 5, 10, 10);
         g.fillRect(x2 - 6, y2 - 2, 12, 4);
@@ -462,6 +582,7 @@ public class PixelSpriteRenderer {
         Player player = manager.getPlayer();
         int hp = player != null ? player.getHp() : 0;
         int shields = player != null ? player.getShieldLayers() : 0;
+        boolean shieldActive = player != null && player.isShieldActive();
         int streak = manager.getStats().getStreak();
         int wave = manager.getCurrentWave();
         Difficulty diff = manager.getDifficulty();
@@ -493,45 +614,48 @@ public class PixelSpriteRenderer {
                 8, 6, 78, 82
         );
 
-        // 2. HP Hearts & Shield Icons (x=96..255)
-        g.setFont(resources.getPixelFont(12f));
+        // 2. HP Hearts & Shield Charges (x=94..232)
+        g.setFont(resources.getPixelFont(11f));
         g.setColor(PixelTheme.EXAM_CREAM);
-        g.drawString("TÍN CHỈ SINH TỒN", 96, 20);
+        g.drawString("MỨC: " + diff.getMode().getDisplayName(), 94, 19);
 
         BufferedImage heartFull = resources.getImage("icon_heart_full").orElse(null);
         BufferedImage heartEmpty = resources.getImage("icon_heart_empty").orElse(null);
         for (int i = 0; i < 5; i++) {
             BufferedImage hImg = i < hp ? heartFull : heartEmpty;
-            int hx = 96 + i * 24;
+            int hx = 94 + i * 24;
             if (hImg != null) {
-                g.drawImage(hImg, hx, 25, 20, 20, null);
+                g.drawImage(hImg, hx, 24, 20, 20, null);
             } else {
                 g.setColor(i < hp ? PixelTheme.ALERT_RED : Color.DARK_GRAY);
-                g.fillRect(hx, 25, 18, 18);
+                g.fillRect(hx, 24, 18, 18);
             }
         }
 
         BufferedImage shieldImg = resources.getImage("icon_shield").orElse(null);
         g.setColor(PixelTheme.CYAN_BRIGHT);
-        g.drawString("GIÁP:", 96, 63);
+        g.drawString("KHIÊN:", 94, 62);
         for (int i = 0; i < 3; i++) {
-            int sx = 140 + i * 22;
+            int sx = 148 + i * 22;
             if (i < shields && shieldImg != null) {
-                g.drawImage(shieldImg, sx, 49, 18, 18, null);
+                g.drawImage(shieldImg, sx, 48, 18, 18, null);
             } else {
                 g.setColor(i < shields ? PixelTheme.CYAN_SHIELD : new Color(60, 45, 55));
-                g.fillRect(sx + 2, 52, 14, 14);
+                g.fillRect(sx + 2, 51, 14, 14);
             }
         }
 
-        // Shockwave Ultimate cooldown bar (x=96, y=72..84)
-        double swCd = manager.getShockwaveCooldown();
-        boolean swReady = swCd <= 0.001;
         g.setFont(resources.getPixelFont(10f));
-        g.setColor(swReady ? PixelTheme.TEA_GREEN : PixelTheme.TEXT_MUTED);
-        g.drawString(swReady ? "► SHOCKWAVE: READY!" : String.format(Locale.ROOT, "► NẠP CHIÊU: %.1fs", swCd), 96, 83);
+        if (shieldActive) {
+            g.setColor(PixelTheme.CYAN_BRIGHT);
+            g.drawString(String.format(Locale.ROOT, "► KHIÊN BẬT: %.1fs", player.getActiveShieldRemaining()), 94, 83);
+        } else {
+            int swLeft = manager.getShockwaveUsesRemaining();
+            g.setColor(swLeft > 0 ? PixelTheme.TEA_GREEN : PixelTheme.TEXT_MUTED);
+            g.drawString("► SHOCKWAVE: " + swLeft + "/" + GameConstants.MAX_SHOCKWAVE_USES + " LẦN", 94, 83);
+        }
 
-        // 3. Center Semester & Clock Badge (x=240..365)
+        // 3. Center Semester & Clock Badge (x=236..362)
         g.setColor(PixelTheme.PIXEL_INK);
         g.fillRect(236, 10, 126, 74);
         g.setColor(wave >= GameConstants.BOSS_WAVE ? PixelTheme.HUST_CRIMSON_DARK : new Color(48, 22, 36));
@@ -554,7 +678,6 @@ public class PixelSpriteRenderer {
         FontMetrics cfm = g.getFontMetrics();
         g.drawString(clockStr, 299 - cfm.stringWidth(clockStr) / 2, 53);
 
-        // Semester mini progress bar inside center badge
         double semRatio = wave >= GameConstants.BOSS_WAVE
                 ? 1.0
                 : (manager.getElapsedSeconds() % GameConstants.WAVE_DURATION) / GameConstants.WAVE_DURATION;
@@ -588,7 +711,7 @@ public class PixelSpriteRenderer {
         } else {
             g.setFont(resources.getPixelFont(10f));
             g.setColor(PixelTheme.TEXT_MUTED);
-            g.drawString("[ESC] Nghỉ trà đá", 372, 72);
+            g.drawString("[ESC] Tạm dừng / Menu", 372, 72);
         }
 
         // 5. Clickable Speaker Mute button at top-right (504, 8, 28, 28)
@@ -612,7 +735,6 @@ public class PixelSpriteRenderer {
         resources.getImage("bg_parabol").ifPresent(bg ->
                 g.drawImage(bg, 0, 210, 540, 160, null));
 
-        // Concentric Parabol graduation portal rings at (270, 320)
         Stroke oldStroke = g.getStroke();
         g.setStroke(new BasicStroke(3.0f));
         for (int i = 0; i < 5; i++) {
@@ -629,7 +751,6 @@ public class PixelSpriteRenderer {
         }
         g.setStroke(oldStroke);
 
-        // Sanbaka ascending from (270, 820) -> (270, 350), shrinking to 10%
         int sy = (int) Math.round(GameConstants.PLAYER_Y - progress * (GameConstants.PLAYER_Y - 350));
         double scale = Math.max(0.10, 1.0 - 0.90 * progress);
         int drawSize = Math.max(8, (int) Math.round(64 * scale));
@@ -662,14 +783,14 @@ public class PixelSpriteRenderer {
                 PixelTheme.EXAM_CREAM, PixelTheme.PIXEL_INK);
     }
 
-    public void renderPauseOverlay(Graphics2D g) {
-        g.setColor(new Color(14, 6, 12, 185));
+    public void renderPauseOverlay(Graphics2D g, Point hoverLogical) {
+        g.setColor(new Color(14, 6, 12, 195));
         g.fillRect(0, 96, GameConstants.WIDTH, GameConstants.HEIGHT - 96);
 
-        int cw = 440;
-        int ch = 220;
-        int cx = (GameConstants.WIDTH - cw) / 2;
-        int cy = 330;
+        int cw = 460;
+        int ch = 266;
+        int cx = (GameConstants.WIDTH - cw) / 2; // 40
+        int cy = 304;
 
         PixelTheme.drawExamDialogCard(g, cx, cy, cw, ch);
         PixelTheme.drawPortraitBox(
@@ -678,31 +799,78 @@ public class PixelSpriteRenderer {
                 resources.getImage("jp_ochatime").orElse(null),
                 "TRÀ ĐÁ",
                 resources.getPixelFont(11f),
-                cx + 28,
+                cx + 26,
                 cy + 34,
-                108,
-                150
+                112,
+                196
         );
 
         PixelTheme.drawChunkyPixelBanner(
                 g,
                 resources.getPixelFont(14f),
                 "NGHỈ TRÀ ĐÁ!",
-                cx + 282,
-                cy + 38,
+                cx + 296,
+                cy + 36,
                 2,
                 PixelTheme.HUST_CRIMSON,
                 PixelTheme.PIXEL_INK
         );
 
-        PixelTheme.drawSpeechBox(g, cx + 150, cy + 86, 258, 56, true);
-        g.setFont(resources.getPixelFont(13f));
+        PixelTheme.drawSpeechBox(g, cx + 156, cy + 82, 280, 56, true);
+        g.setFont(resources.getPixelFont(12f));
         g.setColor(PixelTheme.PIXEL_INK);
-        g.drawString("Đồng hồ đang tạm dừng.", cx + 162, cy + 108);
-        g.drawString("Uống ngụm trà đá rồi cày tiếp!", cx + 162, cy + 128);
+        g.drawString("Đồng hồ đang tạm dừng.", cx + 168, cy + 104);
+        g.drawString("Nghỉ tay hoặc quay về trang chủ!", cx + 168, cy + 124);
+
+        boolean hoverResume = hoverLogical != null && PAUSE_RESUME_BOUNDS.contains(hoverLogical);
+        boolean hoverHome = hoverLogical != null && PAUSE_HOME_BOUNDS.contains(hoverLogical);
+
+        drawPauseActionBtn(
+                g,
+                PAUSE_RESUME_BOUNDS,
+                "► TIẾP TỤC THI [ESC]",
+                true,
+                hoverResume
+        );
+        drawPauseActionBtn(
+                g,
+                PAUSE_HOME_BOUNDS,
+                "« QUAY VỀ TRANG CHỦ",
+                false,
+                hoverHome
+        );
+    }
+
+    private void drawPauseActionBtn(
+            Graphics2D g,
+            Rectangle bounds,
+            String label,
+            boolean primary,
+            boolean hovered) {
+        int x = bounds.x;
+        int y = bounds.y;
+        int w = bounds.width;
+        int h = bounds.height;
+
+        g.setColor(PixelTheme.PIXEL_INK);
+        g.fillRect(x + 3, y + 3, w, h);
+
+        Color fill;
+        if (primary) {
+            fill = hovered ? new Color(255, 228, 115) : PixelTheme.HUST_GOLD;
+        } else {
+            fill = hovered ? PixelTheme.EXAM_CREAM_SHADE : Color.WHITE;
+        }
+        g.setColor(fill);
+        g.fillRect(x, y, w, h);
+
+        g.setColor(PixelTheme.PIXEL_INK);
+        g.drawRect(x, y, w - 1, h - 1);
+        g.drawRect(x + 1, y + 1, w - 3, h - 3);
 
         g.setFont(resources.getPixelFont(13f));
-        g.setColor(PixelTheme.HUST_CRIMSON);
-        g.drawString("► Nhấn [ESC] quay lại phòng thi", cx + 152, cy + 172);
+        FontMetrics fm = g.getFontMetrics();
+        g.setColor(primary ? PixelTheme.PIXEL_INK : PixelTheme.HUST_CRIMSON_DARK);
+        g.drawString(label, x + (w - fm.stringWidth(label)) / 2, y + (h + fm.getAscent() - fm.getDescent()) / 2);
     }
 }

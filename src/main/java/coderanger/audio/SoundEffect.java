@@ -6,6 +6,7 @@ public enum SoundEffect {
     ENEMY_KILL,
     SHOCKWAVE_ULT,
     BONUS_BUFF,
+    SHIELD_ACTIVATE,
     SHIELD_BREAK,
     PLAYER_HURT,
     BOSS_WARNING,

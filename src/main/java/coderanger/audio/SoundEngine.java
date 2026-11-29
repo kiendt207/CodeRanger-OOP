@@ -151,6 +151,13 @@ public class SoundEngine {
                 tone(1046.50, 0.110, 0.34, Wave.SQUARE)
         ));
 
+        // Shield Activate: rising sci-fi barrier power-up shimmer
+        soundBank.put(SoundEffect.SHIELD_ACTIVATE, concat(
+                sweep(360, 880, 0.090, 0.34, Wave.TRIANGLE, 0.05),
+                tone(1046.50, 0.065, 0.30, Wave.PULSE_25),
+                tone(1318.51, 0.095, 0.32, Wave.PULSE_25)
+        ));
+
         // Shield Break: crystalline glass/barrier shatter
         soundBank.put(SoundEffect.SHIELD_BREAK, concat(
                 sweep(1250, 340, 0.130, 0.36, Wave.PULSE_25, 0.65),

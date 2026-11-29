@@ -136,8 +136,8 @@ public final class SanbakaQuotes {
         }
 
         if (record.wave() >= GameConstants.BOSS_WAVE && lastBossHp > 0) {
-            return "► SUÝT QUA MÔN! Boss Đồ Án chỉ còn " + lastBossHp
-                    + "/9 HP — phục thù ngay kẻo nguội tay!";
+            return "► SUÝT QUA MÔN! " + GameConstants.BOSS_NAME + " chỉ còn " + lastBossHp
+                    + "% máu — phục thù ngay kẻo nguội tay!";
         }
 
         if (previousBestScore > record.score() && (previousBestScore - record.score()) <= 500) {
@@ -153,6 +153,6 @@ public final class SanbakaQuotes {
                     remainingToNextWave, record.wave() + 1);
         }
 
-        return "♦ MẸO CAO THỦ: Gõ xong từ ≤ 1.5s kích hoạt SHOCKWAVE dọn quái & giữ Combo Overdrive!";
+        return "♦ MẸO CAO THỦ: Bấm [SPACE] bật Khiên bất tử 4s & bấm [ENTER] nổ SHOCKWAVE dọn sạch quái!";
     }
 }

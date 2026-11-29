@@ -1,8 +1,8 @@
 package coderanger.manager;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import coderanger.model.BonusMonster;
@@ -17,7 +17,7 @@ class BossOrchestrationTest {
     @Test
     void bossWavePurgesOtherMonstersWithoutAwardingKillsAtSemesterEight() {
         GameManager manager = new GameManager(new HistoryStore(), bossFactory());
-        manager.start("Tester");
+        manager.start("Tester", Difficulty.Mode.MEDIUM);
         manager.update(GameConstants.BOSS_START - 0.1);
         manager.addMonster(new NormalMonster(100, 100, "normal", 244.9, 1, 0, false));
         manager.addMonster(new BonusMonster(100, 100, "star", 244.9, 2, 0));
@@ -31,80 +31,72 @@ class BossOrchestrationTest {
     }
 
     @Test
-    void bossWordsAdvanceThroughThreePhasesAndMinionsRespectTheCap() {
+    void killingMinionsChangesBossMoodAndEscapedMinionHealsBossOnlyInHardMode() {
         GameManager manager = new GameManager(new HistoryStore(), bossFactory());
-        manager.start("Tester");
-        BossMonster boss = createBoss();
+        manager.start("Tester", Difficulty.Mode.HARD);
+        BossMonster boss = new BossMonster(100, new double[] {2.0, 1.8, 1.5, 1.2}, GameConstants.BOSS_NAME, 0, 1);
         manager.addMonster(boss);
+        assertEquals(BossMonster.Mood.HAPPY, boss.getMood());
 
-        completeCurrentWord(manager, boss);
-        completeCurrentWord(manager, boss);
-        completeCurrentWord(manager, boss);
-        assertEquals(2, boss.getPhase());
-        assertEquals(13.0, boss.getCountdown());
-
-        for (int i = 0; i < 6; i++) {
-            manager.update(7.0);
-        }
-        assertEquals(BossMonster.MAX_MINIONS,
-                manager.getMonsters().stream().filter(Monster::isMinion).count());
-
-        completeCurrentWord(manager, boss);
-        completeCurrentWord(manager, boss);
-        completeCurrentWord(manager, boss);
-        assertEquals(3, boss.getPhase());
-        assertEquals(15.0, boss.getCountdown());
-    }
-
-    @Test
-    void timeoutResetsWordAndInputCompletingBeforeTimerUpdateWins() {
-        GameManager manager = new GameManager(new HistoryStore(), bossFactory());
-        manager.start("Tester");
-        BossMonster boss = createBoss();
-        manager.addMonster(boss);
-
-        manager.update(10.999);
-        String completedWord = boss.getCurrentWord();
-        for (char c : completedWord.toCharArray()) {
+        // Tiêu diệt đệ 7 ký tự -> Boss mất 7 máu (còn 93) và đổi sang NEUTRAL
+        NormalMonster m1 = new NormalMonster(200, 320, "quantum", 0, 2, 0, true);
+        manager.addMonster(m1);
+        for (char c : "quantum".toCharArray()) {
             manager.handleCharacter(c);
         }
-        manager.update(0.001);
-        assertEquals(8, boss.getHp());
-        assertEquals(10.999, boss.getCountdown(), 0.0001);
-        assertEquals(5, manager.getPlayer().getHp());
+        assertEquals(93, boss.getHp());
+        assertEquals(BossMonster.Mood.NEUTRAL, boss.getMood());
 
-        double countdownBeforeTimeout = boss.getCountdown();
-        manager.update(countdownBeforeTimeout);
-        assertEquals(0, manager.getPlayer().getShieldLayers());
-        assertFalse(boss.consumeSkillPending());
-        assertEquals(11.0, boss.getCountdown());
+        // Tiêu diệt thêm 10 ký tự -> còn 83 máu
+        NormalMonster m2 = new NormalMonster(240, 320, "quicksorts", 0, 3, 0, true);
+        manager.addMonster(m2);
+        for (char c : "quicksorts".toCharArray()) {
+            manager.handleCharacter(c);
+        }
+        assertEquals(83, boss.getHp());
+
+        // Trên mức KHÓ, để lọt 1 đệ dài 8 ký tự chạm vạch đỏ -> Boss được hồi phục +8 máu (lên 91)!
+        NormalMonster escaped = new NormalMonster(250, 759, "deadlock", 1.0, 4, 100, true);
+        manager.addMonster(escaped);
+        manager.update(0.02);
+        assertEquals(91, boss.getHp());
+        assertEquals(8, manager.getLastBossHealAmount());
+        assertTrue(manager.getBossHealEvents() > 0);
+
+        // Trên mức TRUNG BÌNH, để lọt đệ không hồi máu cho Boss
+        manager.start("Tester", Difficulty.Mode.MEDIUM);
+        BossMonster medBoss = new BossMonster(100, new double[] {2.0, 1.8, 1.5, 1.2}, GameConstants.BOSS_NAME, 0, 5);
+        medBoss.takeMinionDamage(20); // còn 80
+        manager.addMonster(medBoss);
+        manager.addMonster(new NormalMonster(250, 759, "deadlock", 1.0, 6, 100, true));
+        manager.update(0.02);
+        assertEquals(80, medBoss.getHp());
     }
 
     @Test
-    void normalTargetsWinNewLocksButCannotStealAnExistingBossLock() {
-        BossMonster boss = createBoss();
-        NormalMonster normal = new NormalMonster(252, 100, "aster", 0, 2, 0, false);
+    void bossMinionSpeedIncreasesAsBossTimeAndMoodEscalate() {
+        MonsterFactory factory = new MonsterFactory(2026L);
+        factory.setDifficultyMode(Difficulty.Mode.MEDIUM);
+        BossMonster boss = factory.createBoss(GameConstants.BOSS_START);
+
+        Monster initialMinion = factory.createBossMinion(
+                boss.getWordPoolPhase(), 245.5, boss.getMinionSpeedMultiplier());
+        boss.takeMinionDamage(180); // Xuống <= 25% -> BERSERK!
+        boss.update(25.0);
+        Monster berserkMinion = factory.createBossMinion(
+                boss.getWordPoolPhase(), 270.5, boss.getMinionSpeedMultiplier());
+
+        assertTrue(berserkMinion.getVerticalSpeed() > initialMinion.getVerticalSpeed() * 1.4);
+    }
+
+    @Test
+    void targetManagerIgnoresBossAndLocksDirectlyOntoMinions() {
+        BossMonster boss = new BossMonster(230, new double[] {2.1, 1.8, 1.5, 1.3}, GameConstants.BOSS_NAME, 0, 1);
+        NormalMonster minion = new NormalMonster(252, 300, "cipher", 0, 2, 60, true);
         TargetManager targets = new TargetManager();
 
-        assertSame(normal, targets.findAndLockTarget('a', List.of(boss, normal)));
-
-        targets.unlockTarget();
-        assertSame(boss, targets.findAndLockTarget('a', List.of(boss)));
-        NormalMonster minion = new NormalMonster(252, 100, "aster", 0, 3, 0, true);
-        assertSame(boss, targets.findAndLockTarget('m', List.of(boss, minion)));
-    }
-
-    private static void completeCurrentWord(GameManager manager, BossMonster boss) {
-        for (char c : boss.getCurrentWord().toCharArray()) {
-            manager.handleCharacter(c);
-        }
-    }
-
-    private static BossMonster createBoss() {
-        return new BossMonster(List.of(
-                List.of("aster", "comet", "planet"),
-                List.of("voyager", "nebulae", "orbitals"),
-                List.of("supernova", "blackholes", "starcluster")), 0, 1);
+        assertNull(targets.findAndLockTarget('b', List.of(boss, minion)));
+        assertSame(minion, targets.findAndLockTarget('c', List.of(boss, minion)));
     }
 
     private static MonsterFactory bossFactory() {
@@ -113,9 +105,12 @@ class BossOrchestrationTest {
 
             @Override
             public Monster createNormal(int level, double now, boolean minion) {
-                if (!minion) return null;
-                assertEquals(1, level, "Boss minions should use word level 1 (4-6 chars)");
-                return new NormalMonster(252, 110, "minion", now, sequence++, 0, true);
+                return null;
+            }
+
+            @Override
+            public Monster createBossMinion(int phase, double now) {
+                return new NormalMonster(252, 300, "quantum", now, sequence++, 0, true);
             }
 
             @Override
@@ -125,7 +120,7 @@ class BossOrchestrationTest {
 
             @Override
             public BossMonster createBoss(double now) {
-                return BossOrchestrationTest.createBoss();
+                return new BossMonster(230, new double[] {2.1, 1.8, 1.5, 1.3}, GameConstants.BOSS_NAME, now, 1);
             }
         };
     }

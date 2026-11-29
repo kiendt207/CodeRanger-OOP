@@ -8,7 +8,9 @@ import coderanger.model.Monster;
 import coderanger.model.NormalMonster;
 import coderanger.model.ShockwaveEffect;
 import coderanger.resource.ResourceManager;
+import coderanger.util.GameConstants;
 import coderanger.view.GamePanel;
+import coderanger.view.GuideScreen;
 import coderanger.view.LeaderboardScreen;
 import coderanger.view.MenuScreen;
 import coderanger.view.ResultsScreen;
@@ -37,35 +39,41 @@ class SanbakaUpgradeTest {
     }
 
     @Test
-    void wordProviderLoadsExpandedOopPoolsAndSelectsDistinctBossPhaseWords() {
+    void wordProviderLoadsExpandedOopAndTrickyBossMinionPools() {
         WordProvider provider = new WordProvider(2026L);
         assertTrue(provider.getWordPool("normal0").contains("class"));
         assertTrue(provider.getWordPool("normal3").contains("override"));
-        assertTrue(provider.getWordPool("boss3").contains("inheritance"));
+        assertTrue(provider.getWordPool("boss1").contains("syntax"));
+        assertTrue(provider.getWordPool("boss2").contains("quantum"));
+        assertTrue(provider.getWordPool("boss3").contains("polymorphic"));
 
         for (int phase = 1; phase <= 3; phase++) {
             List<String> selected = provider.phaseWords(phase);
             assertEquals(3, selected.size());
-            assertEquals(3, new HashSet<>(selected).size(),
-                    "Boss phase words must be distinct within a phase");
+            assertEquals(3, new HashSet<>(selected).size());
         }
     }
 
     @Test
-    void resourceManagerLoadsAllSanbakaSpritesAndPixelFont() {
+    void resourceManagerLoadsAllSanbakaAndBossSoictSprites() {
         ResourceManager resources = new ResourceManager();
         String[] expectedSprites = {
             "sanbaka_idle_0", "sanbaka_idle_1", "sanbaka_cast_0", "sanbaka_cast_1", "sanbaka_hurt",
             "portrait_happy", "portrait_focus", "portrait_sweat", "portrait_panic",
             "portrait_ko", "portrait_win", "portrait_tea",
             "enemy_bug_0", "enemy_deadline_0", "enemy_skull_0", "enemy_minion_0", "enemy_bonus_0",
-            "boss_p1_0", "boss_p2_0", "boss_p3_0", "bg_parabol",
-            "icon_heart_full", "icon_shield", "icon_speaker_on"
+            "boss_m1_0", "boss_m1_1", "boss_m2_0", "boss_m2_1",
+            "boss_m3_0", "boss_m3_1", "boss_m4_0", "boss_m4_1",
+            "bg_parabol", "icon_heart_full", "icon_shield", "icon_shockwave", "icon_speaker_on"
         };
         for (String key : expectedSprites) {
             assertTrue(resources.getImage(key).isPresent(), "Missing sprite: " + key);
         }
-        assertTrue(resources.getImage("nonexistent_sprite").isEmpty());
+        // Verify Boss SOICT THT zoomed face dimensions (58x52)
+        BufferedImage bossFace = resources.getImage("boss_m1_0").orElseThrow();
+        assertEquals(58, bossFace.getWidth());
+        assertEquals(52, bossFace.getHeight());
+        assertFalse(GameConstants.BOSS_NAME.isBlank());
         assertNotNull(resources.getPixelFont(16f));
     }
 
@@ -101,17 +109,24 @@ class SanbakaUpgradeTest {
     }
 
     @Test
-    void allPixelScreensRenderWithoutException(@TempDir Path tempDir) {
+    void allPixelScreensAndDifficultyModesRenderWithoutException(@TempDir Path tempDir) {
         ResourceManager resources = new ResourceManager();
         SoundEngine sound = new SoundEngine(true);
         HistoryStore store = new HistoryStore(tempDir.resolve("history.tsv"));
         GameManager manager = new GameManager(store, new MonsterFactory(2026L));
 
-        MenuScreen menu = new MenuScreen(name -> { }, () -> { }, resources, sound);
+        MenuScreen menu = new MenuScreen((name, mode) -> { }, () -> { }, () -> { }, resources, sound);
         menu.setSize(540, 900);
+        assertEquals(Difficulty.Mode.MEDIUM, menu.getSelectedDifficulty());
+        menu.setSelectedDifficulty(Difficulty.Mode.EASY);
+        assertEquals(Difficulty.Mode.EASY, menu.getSelectedDifficulty());
 
-        manager.start("KienHUST");
+        GuideScreen guide = new GuideScreen(() -> { }, resources, sound);
+        guide.setSize(540, 900);
+
+        manager.start("KienHUST", Difficulty.Mode.MEDIUM);
         manager.update(1.0);
+        manager.activateShield();
         manager.addMonster(new NormalMonster(200, 260, "class", 1.0, 99, 70, false));
         manager.handleCharacter('c');
 
@@ -122,8 +137,8 @@ class SanbakaUpgradeTest {
         ResultsScreen results = new ResultsScreen(() -> { }, () -> { }, resources, sound);
         results.setSize(540, 900);
         GameRecord sampleRecord = manager.getStats().snapshot(
-                "KienHUST", 142.5, "LOSS", 5, manager.getPlayer());
-        results.showResult(sampleRecord, true, 900L, 0);
+                "KienHUST", 142.5, "LOSS", 8, manager.getPlayer());
+        results.showResult(sampleRecord, true, 900L, 28);
 
         LeaderboardScreen leaderboard = new LeaderboardScreen(store, () -> { }, resources, sound);
         leaderboard.setSize(540, 900);
@@ -132,6 +147,7 @@ class SanbakaUpgradeTest {
         Graphics2D g = img.createGraphics();
         try {
             assertDoesNotThrow(() -> menu.paint(g));
+            assertDoesNotThrow(() -> guide.paint(g));
             assertDoesNotThrow(() -> panel.paint(g));
             manager.togglePause();
             assertDoesNotThrow(() -> panel.paint(g));
